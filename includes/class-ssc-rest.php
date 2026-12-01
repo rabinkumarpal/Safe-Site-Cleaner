@@ -38,6 +38,9 @@ final class SSC_Rest {
 			array( 'speed/history', 'GET', 'speed_history' ),
 			array( 'speed/history-restore', 'POST', 'speed_history_restore' ),
 			array( 'seen-version', 'POST', 'seen_version' ),
+			array( 'security', 'GET', 'security' ),
+			array( 'security/save', 'POST', 'security_save' ),
+			array( 'security/clear-log', 'POST', 'security_clear_log' ),
 		);
 		// These only ever run for this API, so visitors' page loads don't pay for them.
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-assets.php';
@@ -294,6 +297,23 @@ final class SSC_Rest {
 		self::assert_no_trial();
 		SSC_Speed_Rules::restore( (int) $r->get_param( 'version' ) );
 		return self::speed( $r );
+	}
+
+	private static function security( WP_REST_Request $r ) {
+		return SSC_Security::view();
+	}
+
+	/** Saving clears page caches, so cached comment forms pick up the check's fields at once. */
+	private static function security_save( WP_REST_Request $r ) {
+		SSC_Security::save( array( 'forms' => (array) $r->get_param( 'forms' ), 'style' => (string) $r->get_param( 'style' ) ) );
+		$view            = SSC_Security::view();
+		$view['cleared'] = SSC_Store::flush_caches();
+		return $view;
+	}
+
+	private static function security_clear_log( WP_REST_Request $r ) {
+		SSC_Security::clear_log();
+		return SSC_Security::view();
 	}
 
 	/** The person has seen what's new in this version, so the badge stops pointing it out. */

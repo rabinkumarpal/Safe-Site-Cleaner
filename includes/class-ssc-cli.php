@@ -8,6 +8,7 @@
  *     wp ssc report
  *     wp ssc apply --low-risk --yes
  *     wp ssc restore <run> --yes
+ *     wp ssc security off
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -208,6 +209,58 @@ final class SSC_CLI {
 			WP_CLI::warning( $p );
 		}
 		WP_CLI::success( 'Finished: ' . ( $v['outcome'] ?: $v['status'] ) );
+	}
+
+	/**
+	 * Shows or changes the spam protection on WordPress's own forms.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <action>
+	 * : status, on or off. "off" turns every form off, for example if a log-in check ever gets in the way.
+	 *
+	 * [--forms=<forms>]
+	 * : With "on": comma-separated forms to protect. login, lostpassword, register, comments. Default: login.
+	 *
+	 * [--style=<style>]
+	 * : With "on": invisible (the default) or question.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp ssc security status
+	 *     wp ssc security on --forms=login,comments
+	 *     wp ssc security off
+	 */
+	public function security( $args, $assoc ) {
+		$action = $args[0] ?? 'status';
+		$now    = SSC_Security::settings();
+		if ( 'off' === $action ) {
+			SSC_Security::save( array( 'forms' => array(), 'style' => $now['style'] ) );
+			SSC_Store::flush_caches();
+			WP_CLI::success( 'Spam protection is off on every form.' );
+			return;
+		}
+		if ( 'on' === $action ) {
+			$forms = array_filter( array_map( 'trim', explode( ',', (string) ( $assoc['forms'] ?? 'login' ) ) ) );
+			$bad   = array_diff( $forms, SSC_Security::FORMS );
+			if ( $bad ) {
+				WP_CLI::error( 'Unknown form: ' . implode( ', ', $bad ) . '. Use ' . implode( ', ', SSC_Security::FORMS ) . '.' );
+			}
+			$s = SSC_Security::save( array( 'forms' => $forms, 'style' => $assoc['style'] ?? $now['style'] ) );
+			SSC_Store::flush_caches();
+			WP_CLI::success( 'Spam protection is on for: ' . implode( ', ', $s['forms'] ) . ' (' . $s['style'] . ').' );
+			return;
+		}
+		if ( 'status' !== $action ) {
+			WP_CLI::error( 'Use status, on or off.' );
+		}
+		if ( SSC_Security::killed() ) {
+			WP_CLI::warning( 'SSC_SECURITY_OFF is set in wp-config.php, so nothing is checked whatever the settings say.' );
+		}
+		$log = SSC_Security::log();
+		WP_CLI::log( 'Protected forms: ' . ( $now['forms'] ? implode( ', ', $now['forms'] ) : 'none' ) );
+		WP_CLI::log( 'Check: ' . $now['style'] );
+		WP_CLI::log( 'Blocked: ' . ( $log['counts'] ? implode( ', ', array_map( static function ( $f, $n ) { return "$f $n"; }, array_keys( $log['counts'] ), $log['counts'] ) ) : 'nothing yet' ) );
 	}
 
 	/** Lists runs. */

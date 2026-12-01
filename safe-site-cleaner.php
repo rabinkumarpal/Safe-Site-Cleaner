@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       Safe Site Cleaner & Performance
- * Description:       Finds unused plugins, media, leftovers and database bloat, and applies speed rules you can switch on and off. Checks real pages before and after, moves files to quarantine instead of deleting, and rolls back automatically if anything breaks.
- * Version:           1.9.0
+ * Description:       Finds unused plugins, media, leftovers and database bloat, and applies speed rules you can switch on and off. Checks real pages before and after, moves files to quarantine instead of deleting, and rolls back automatically if anything breaks. Optional spam protection for the log-in and comment forms, with no third-party service.
+ * Version:           1.10.0
  * Requires at least: 5.9
  * Requires PHP:      7.4
  * Plugin URI:        https://github.com/rabinkumarpal/Safe-Site-Cleaner
@@ -14,7 +14,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SSC_VERSION', '1.9.0' );
+define( 'SSC_VERSION', '1.10.0' );
 define( 'SSC_FILE', __FILE__ );
 define( 'SSC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SSC_SLUG', 'safe-site-cleaner' );
@@ -34,6 +34,7 @@ require_once SSC_DIR . 'includes/speed/class-ssc-speed-rules.php';
 require_once SSC_DIR . 'includes/speed/class-ssc-speed-recipes.php';
 require_once SSC_DIR . 'includes/speed/class-ssc-speed-html.php';
 require_once SSC_DIR . 'includes/speed/class-ssc-speed.php';
+require_once SSC_DIR . 'includes/security/class-ssc-security.php';
 
 register_activation_hook(
 	__FILE__,
@@ -49,6 +50,8 @@ add_action( 'rest_api_init', array( 'SSC_Rest', 'register' ) );
 add_action( 'admin_menu', array( 'SSC_Admin', 'menu' ) );
 // Signing preview links needs functions WordPress loads after the plugins' main files.
 add_action( 'plugins_loaded', array( 'SSC_Speed', 'boot' ), 1 );
+// Adds nothing unless a form's protection is on.
+add_action( 'plugins_loaded', array( 'SSC_Security', 'boot' ) );
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	require_once SSC_DIR . 'includes/class-ssc-cli.php';

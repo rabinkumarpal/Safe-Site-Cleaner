@@ -12,6 +12,7 @@ final class SSC_Admin {
 		'settings' => '<path d="M4 6h9"/><path d="M17 6h3"/><circle cx="15" cy="6" r="2"/><path d="M4 12h3"/><path d="M11 12h9"/><circle cx="9" cy="12" r="2"/><path d="M4 18h11"/><path d="M19 18h1"/><circle cx="17" cy="18" r="2"/>',
 		'lock'     => '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
 		'pulse'    => '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+		'security' => '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
 	);
 
 	public static function icon( $name ) {
@@ -49,6 +50,9 @@ final class SSC_Admin {
 					wp_enqueue_script( SSC_SLUG . '-speed-check', plugins_url( 'assets/speed-check.js', SSC_FILE ), array( SSC_SLUG . '-speed-try' ), SSC_VERSION, true );
 					wp_enqueue_script( SSC_SLUG . '-speed', plugins_url( 'assets/speed.js', SSC_FILE ), array( SSC_SLUG . '-speed-check' ), SSC_VERSION, true );
 				}
+				if ( 'security' === self::tab() ) {
+					wp_enqueue_script( SSC_SLUG . '-security', plugins_url( 'assets/security.js', SSC_FILE ), array( SSC_SLUG ), SSC_VERSION, true );
+				}
 				if ( 'settings' === self::tab() ) {
 					wp_enqueue_script( SSC_SLUG . '-settings', plugins_url( 'assets/settings.js', SSC_FILE ), array( SSC_SLUG ), SSC_VERSION, true );
 				}
@@ -58,7 +62,7 @@ final class SSC_Admin {
 
 	private static function tab() {
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( $_GET['tab'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-		return in_array( $tab, array( 'speed', 'settings' ), true ) ? $tab : 'clean';
+		return in_array( $tab, array( 'speed', 'security', 'settings' ), true ) ? $tab : 'clean';
 	}
 
 	/**
@@ -122,10 +126,12 @@ final class SSC_Admin {
 			return;
 		}
 		$url  = admin_url( 'tools.php?page=' . SSC_SLUG );
-		$on   = count( SSC_Speed_Rules::enabled() );
-		$tabs = array(
+		$on      = count( SSC_Speed_Rules::enabled() );
+		$guarded = ! SSC_Security::killed() && SSC_Security::settings()['forms'];
+		$tabs    = array(
 			'clean'    => array( $url, __( 'Clean', 'safe-site-cleaner' ) ),
 			'speed'    => array( $url . '&tab=speed', __( 'Speed', 'safe-site-cleaner' ) ),
+			'security' => array( $url . '&tab=security', __( 'Security', 'safe-site-cleaner' ) ),
 			'settings' => array( $url . '&tab=settings', __( 'Settings', 'safe-site-cleaner' ) ),
 		);
 		echo '<div class="wrap ssc">';
@@ -142,7 +148,8 @@ final class SSC_Admin {
 				$active ? ' aria-current="page"' : '',
 				self::icon( $key ), // phpcs:ignore WordPress.Security.EscapeOutput -- fixed markup.
 				esc_html( $tab[1] ),
-				'speed' === $key ? '<span class="ssc-count" id="ssc-count-speed"' . ( $on ? '' : ' hidden' ) . ' title="' . esc_attr__( 'Speed rules on', 'safe-site-cleaner' ) . '">' . (int) $on . '</span>' : ''
+				'speed' === $key ? '<span class="ssc-count" id="ssc-count-speed"' . ( $on ? '' : ' hidden' ) . ' title="' . esc_attr__( 'Speed rules on', 'safe-site-cleaner' ) . '">' . (int) $on . '</span>'
+					: ( 'security' === $key ? '<span class="ssc-count is-ok" id="ssc-count-security"' . ( $guarded ? '' : ' hidden' ) . ' title="' . esc_attr__( 'Spam protection on', 'safe-site-cleaner' ) . '">' . esc_html__( 'On', 'safe-site-cleaner' ) . '</span>' : '' )
 			);
 		}
 		// What visitors get from this plugin right now. The Speed tab keeps it current as rules change.

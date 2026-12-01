@@ -225,6 +225,20 @@ Safe Site Cleaner & Performance is built to run alongside caching and optimizati
 
 Only settings and hooks confirmed in each plugin's own source code are used. For anything else, the plugin is named but nothing is assumed about it.
 
+## Spam protection (optional)
+
+The **Security** tab adds the plugin's own check to WordPress's log-in, lost-password, registration and comment forms. Each form has its own switch, and everything is off until you turn one on. Nothing is loaded on pages without a protected form.
+
+- **No third party:** the check runs on your server. No Google, no cookies, nothing sent to another service.
+- **Invisible check (default):** the visitor's browser solves a small proof-of-work puzzle, usually in well under a second, and shows "Verified". Each answer works once and only for the form it was made for.
+- **Simple question:** choose this to ask a sum such as "What is 4 + 7?" instead. The sum is also asked whenever the invisible check can't run, for example with JavaScript off or an old browser, so people are never locked out.
+- **Also on every protected form:** a hidden trap field that only bots fill in. Comments sent within 3 seconds of the page loading are refused.
+- **Never checked:** logged-in users, and sign-ins that don't use the wp-login.php form, such as XML-RPC, application passwords and the WordPress mobile app.
+
+The tab counts what was blocked and lists the last 50 blocks, with the address shortened (for example `203.0.113.x`).
+
+If a check ever stops you logging in, add `define( 'SSC_SECURITY_OFF', true );` to wp-config.php, or run `wp ssc security off`.
+
 ## WP-CLI
 
 ```bash
@@ -257,6 +271,18 @@ wp ssc restore <run-id> --yes
 
 ```bash
 wp ssc purge <run-id> --phrase="DELETE NOW"
+```
+
+```bash
+wp ssc security status
+```
+
+```bash
+wp ssc security on --forms=login,comments --style=invisible
+```
+
+```bash
+wp ssc security off
 ```
 
 `--low-risk` skips your review of individual items, so read `wp ssc report` first. Command-line runs can't check logged-in admin screens.

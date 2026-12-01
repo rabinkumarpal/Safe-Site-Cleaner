@@ -1,7 +1,7 @@
 === Safe Site Cleaner & Performance ===
 Requires at least: 5.9
 Requires PHP: 7.4
-Stable tag: 1.9.0
+Stable tag: 1.10.0
 License: GPL-2.0-or-later
 
 Finds unused plugins, media, leftovers and database bloat, then proves the site still works.
@@ -89,6 +89,13 @@ wp ssc restore <run> --yes
 wp ssc purge <run> --phrase="DELETE NOW"
 
 == Changelog ==
+
+= 1.10.0 =
+* New Security tab: optional spam protection for WordPress's own log-in, lost-password, registration and comment forms. It is off until you turn a form on.
+* The check is the plugin's own, on your server, with no Google, no cookies and nothing sent elsewhere. By default it is invisible: the browser solves a small puzzle in under a second. You can choose a simple sum instead, and the sum is always asked if the puzzle can't run.
+* Every protected form also gets a hidden trap field, and comments sent within 3 seconds of the page loading are refused. Logged-in users are never asked.
+* The tab counts what was blocked and lists recent blocks, with addresses shortened.
+* If a check ever gets in the way, define SSC_SECURITY_OFF in wp-config.php or run "wp ssc security off".
 
 = 1.9.0 =
 * New Speed tab layout: rules and suggested fixes in one list, with search and filters, and a detail pane that compares a page without and with each rule.
