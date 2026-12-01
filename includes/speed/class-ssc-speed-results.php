@@ -23,15 +23,29 @@ final class SSC_Speed_Results {
 		return esc_url_raw( strtok( $input, '#' ) );
 	}
 
+	/**
+	 * Page builders' own templates. They are public so the builder can preview them, but visitors never
+	 * open one, so checking or testing on one says nothing about the site.
+	 */
+	const NOT_PAGES = array( 'attachment', 'bricks_template', 'elementor_library', 'ct_template', 'fl-builder-template', 'et_pb_layout', 'oxy_user_library', 'wp_block' );
+
 	/** A sample to choose from: the home page, plus the newest item of each kind of content. */
 	public static function pages() {
 		$pages = array( array( 'url' => home_url( '/' ), 'label' => 'Home page' ) );
 		$types = get_post_types( array( 'public' => true ), 'objects' );
-		unset( $types['attachment'] );
+		/** Filters the post types that are never offered as pages to check or test on. */
+		foreach ( (array) apply_filters( 'ssc_speed_not_pages', self::NOT_PAGES ) as $skip ) {
+			unset( $types[ $skip ] );
+		}
 		foreach ( $types as $type ) {
-			$ids = get_posts( array( 'post_type' => $type->name, 'post_status' => 'publish', 'numberposts' => 1, 'fields' => 'ids', 'orderby' => 'modified' ) );
-			if ( $ids ) {
-				$pages[] = array( 'url' => get_permalink( $ids[0] ), 'label' => $type->labels->singular_name . ': ' . wp_strip_all_tags( get_the_title( $ids[0] ) ) );
+			// A few, because the newest page can be the static front page, which is already first on the list.
+			$ids = get_posts( array( 'post_type' => $type->name, 'post_status' => 'publish', 'numberposts' => 3, 'fields' => 'ids', 'orderby' => 'modified' ) );
+			foreach ( $ids as $id ) {
+				$url = get_permalink( $id );
+				if ( $url && ! in_array( $url, array_column( $pages, 'url' ), true ) ) {
+					$pages[] = array( 'url' => $url, 'label' => $type->labels->singular_name . ': ' . wp_strip_all_tags( get_the_title( $id ) ) );
+					break;
+				}
 			}
 		}
 		foreach ( self::all() as $url => $saved ) {

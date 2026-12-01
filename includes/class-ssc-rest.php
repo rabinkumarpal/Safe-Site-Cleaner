@@ -35,6 +35,9 @@ final class SSC_Rest {
 			array( 'speed/trial', 'POST', 'speed_trial' ),
 			array( 'speed/keep', 'POST', 'speed_keep' ),
 			array( 'speed/undo', 'POST', 'speed_undo' ),
+			array( 'speed/history', 'GET', 'speed_history' ),
+			array( 'speed/history-restore', 'POST', 'speed_history_restore' ),
+			array( 'seen-version', 'POST', 'seen_version' ),
 		);
 		// These only ever run for this API, so visitors' page loads don't pay for them.
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-assets.php';
@@ -180,7 +183,7 @@ final class SSC_Rest {
 			}
 		}
 		unset( $row );
-		$done = SSC_Speed_Rules::import( $rows );
+		$done = SSC_Speed_Rules::import( $rows, 'Imported %2$d rule(s) from a profile: %1$s' );
 		return array( 'imported' => count( $done['ids'] ), 'rules' => SSC_Speed_Rules::view() );
 	}
 
@@ -277,8 +280,26 @@ final class SSC_Rest {
 		if ( ! is_array( $rows ) ) {
 			throw new InvalidArgumentException( 'No rules to import.' );
 		}
-		$done = SSC_Speed_Rules::import( $rows );
+		// Only a test adds rules this way. They arrive off, and are removed again if the test isn't kept.
+		$done = SSC_Speed_Rules::import( $rows, 'Added for testing, off: %1$s' );
 		return array( 'imported' => count( $done['ids'] ), 'ids' => $done['ids'], 'created' => $done['created'], 'rules' => SSC_Speed_Rules::view() );
+	}
+
+	private static function speed_history( WP_REST_Request $r ) {
+		return array( 'versions' => SSC_Speed_History::view(), 'keep' => SSC_Speed_History::KEEP );
+	}
+
+	private static function speed_history_restore( WP_REST_Request $r ) {
+		self::assert_no_cleanup();
+		self::assert_no_trial();
+		SSC_Speed_Rules::restore( (int) $r->get_param( 'version' ) );
+		return self::speed( $r );
+	}
+
+	/** The person has seen what's new in this version, so the badge stops pointing it out. */
+	private static function seen_version( WP_REST_Request $r ) {
+		update_user_meta( get_current_user_id(), 'ssc_seen_version', SSC_VERSION );
+		return array( 'ok' => true );
 	}
 
 	private static function with_fixes( $url, $page ) {

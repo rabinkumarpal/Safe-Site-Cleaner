@@ -63,7 +63,7 @@ final class SSC_Speed_Rules {
 			return null;
 		}
 		if ( $trial['expires'] < time() ) {
-			self::undo_trial();
+			self::undo_trial( true );
 			return null;
 		}
 		return $trial;
@@ -91,7 +91,7 @@ final class SSC_Speed_Rules {
 		}
 		unset( $r );
 		$before = array( $url => SSC_SiteCheck::fetch_page( $url ) );
-		self::save( $rules );
+		self::save( $rules, 'Turned on for testing: ' . self::labels( $ids, $rules ), null, 'trial' );
 		$after    = array( $url => SSC_SiteCheck::fetch_page( $url ) );
 		$problems = SSC_SiteCheck::compare( $before, $after, array(), array(), array() );
 		update_option( self::TRIAL, array( 'was' => $was, 'expires' => time() + self::TRIAL_TIME ), false );
@@ -104,11 +104,17 @@ final class SSC_Speed_Rules {
 	}
 
 	public static function keep_trial() {
+		$trial = get_option( self::TRIAL );
 		delete_option( self::TRIAL );
 		wp_clear_scheduled_hook( 'ssc_speed_trial_end' );
+		if ( is_array( $trial ) ) {
+			// The test's own version now stands for good, so it says so instead of adding another.
+			SSC_Speed_History::retitle( 'trial', 'Turned on after testing: ' . self::labels( array_keys( $trial['was'] ), self::all() ) );
+		}
 	}
 
-	public static function undo_trial() {
+	/** @param bool $auto True when the test ran out of time, rather than someone undoing it. */
+	public static function undo_trial( $auto = false ) {
 		$trial = get_option( self::TRIAL );
 		if ( ! is_array( $trial ) ) {
 			return;
@@ -122,16 +128,18 @@ final class SSC_Speed_Rules {
 		unset( $r );
 		delete_option( self::TRIAL );
 		wp_clear_scheduled_hook( 'ssc_speed_trial_end' );
-		self::save( $rules );
+		$names = self::labels( array_keys( $trial['was'] ), $rules );
+		self::save( $rules, $auto ? 'Test ran out of time, so it was undone: ' . $names : 'Test undone: ' . $names, $auto ? 'Automatic' : null );
 	}
 
 	/**
 	 * Adds rules, replacing any with the same target. Nothing is saved if any row is invalid.
 	 *
-	 * @param array $rows Raw rules.
+	 * @param array       $rows Raw rules.
+	 * @param string|null $note What to call the change in the rule history. By default it names the rules.
 	 * @return array IDs imported, and which of them are new.
 	 */
-	public static function import( array $rows ) {
+	public static function import( array $rows, $note = null ) {
 		$by_id = array();
 		foreach ( self::all() as $r ) {
 			$by_id[ $r['id'] ] = $r;
@@ -156,7 +164,10 @@ final class SSC_Speed_Rules {
 		if ( count( $by_id ) > self::MAX ) {
 			throw new InvalidArgumentException( 'Too many rules. The limit is ' . self::MAX . '.' );
 		}
-		self::save( array_values( $by_id ) );
+		$rules = array_values( $by_id );
+		$names = self::labels( $ids, $rules );
+		// Names are arguments, never part of the format, so a % in a rule name can't break it.
+		self::save( $rules, null === $note ? ( $created ? 'Added: ' : 'Updated: ' ) . $names : sprintf( $note, $names, count( $ids ) ) );
 		return array( 'ids' => $ids, 'created' => $created );
 	}
 
@@ -173,7 +184,7 @@ final class SSC_Speed_Rules {
 		if ( ! $found ) {
 			throw new InvalidArgumentException( 'Unknown rule.' );
 		}
-		self::save( $rules );
+		self::save( $rules, ( $on ? 'Turned on: ' : 'Turned off: ' ) . self::labels( array( $id ), $rules ) );
 	}
 
 	public static function set_where( $id, $where ) {
@@ -193,7 +204,7 @@ final class SSC_Speed_Rules {
 		if ( ! $found ) {
 			throw new InvalidArgumentException( 'Unknown rule.' );
 		}
-		self::save( $rules );
+		self::save( $rules, 'Changed where it applies: ' . self::labels( array( $id ), $rules ) . ' (' . SSC_Speed_Where::describe( $where ?: null ) . ')' );
 	}
 
 	public static function delete( $id ) {
@@ -209,7 +220,40 @@ final class SSC_Speed_Rules {
 		if ( count( $kept ) === count( $rules ) ) {
 			throw new InvalidArgumentException( 'Unknown rule.' );
 		}
-		self::save( $kept );
+		self::save( $kept, 'Removed: ' . self::labels( array( $id ), $rules ) );
+	}
+
+	/**
+	 * Puts back the rules of an earlier version, each on or off as it was then. They are checked again
+	 * on the way in, so a rule this site can no longer use stops the restore instead of half-applying it.
+	 */
+	public static function restore( $version ) {
+		$entry = SSC_Speed_History::get( $version );
+		if ( ! $entry ) {
+			throw new InvalidArgumentException( 'Unknown version.' );
+		}
+		$rules = array();
+		foreach ( (array) $entry['rules'] as $i => $row ) {
+			try {
+				$rule = self::clean( is_array( $row ) ? $row : array() );
+			} catch ( InvalidArgumentException $e ) {
+				throw new InvalidArgumentException( 'Version ' . (int) $entry['id'] . ' can\'t be restored. Rule ' . ( $i + 1 ) . ': ' . $e->getMessage() );
+			}
+			$rule['enabled'] = ! empty( $row['enabled'] );
+			$rules[]         = $rule;
+		}
+		self::save( $rules, sprintf( 'Restored version %d from %s', $entry['id'], wp_date( 'j M Y, H:i', $entry['at'] ) ) );
+	}
+
+	/** Rule names, in the order the rules are kept. */
+	private static function labels( array $ids, array $rules ) {
+		$names = array();
+		foreach ( $rules as $r ) {
+			if ( in_array( $r['id'], $ids, true ) ) {
+				$names[] = $r['label'];
+			}
+		}
+		return implode( ', ', $names );
 	}
 
 	/** Rules for the admin screen, with plain-language notes that are never saved. */
@@ -259,8 +303,17 @@ final class SSC_Speed_Rules {
 		return '';
 	}
 
-	private static function save( array $rules ) {
+	/**
+	 * Every change goes through here, so every change is in the rule history.
+	 *
+	 * @param string      $note What changed.
+	 * @param string|null $by   Who changed it. Null means the signed-in user.
+	 * @param string      $kind A marker a later step can find, such as the version a test started.
+	 */
+	private static function save( array $rules, $note, $by = null, $kind = '' ) {
+		$before = self::all();
 		update_option( self::OPTION, $rules, true );
+		SSC_Speed_History::record( $note, $rules, $before, $by, $kind );
 		// Cached pages would keep the old markup, so a switch would seem to do nothing.
 		SSC_Store::flush_caches();
 	}

@@ -7,6 +7,7 @@
 	function el(tag, attrs, kids) {
 		var e = document.createElement(tag);
 		Object.keys(attrs || {}).forEach(function (k) {
+			if (attrs[k] === null || attrs[k] === undefined) { return; }
 			if (k === 'on') { Object.keys(attrs.on).forEach(function (ev) { e.addEventListener(ev, attrs.on[ev]); }); }
 			else if (k === 'class') { e.className = attrs[k]; }
 			else if (k === 'checked' || k === 'disabled' || k === 'open') { e[k] = !!attrs[k]; }
@@ -46,7 +47,60 @@
 		[].slice.call(arguments).forEach(function (n) { if (n) { app.appendChild(n); } });
 	}
 
-	function box(kind, kids) { return el('div', { class: 'notice-box ' + (kind || '') }, kids); }
+	/* Line icons on a 24px grid, built as DOM nodes from fixed path data. C is a circle, R a rounded box. */
+	var ICONS = {
+		info: ['M12 16v-5', 'M12 8h.01', 'C12 12 10'],
+		check: ['M8 12.5l2.7 2.7L16 9.8', 'C12 12 10'],
+		alert: ['M12 4L2.5 20h19z', 'M12 10v4', 'M12 17.2h.01'],
+		lock: ['R5 11 14 10 2', 'M8 11V7a4 4 0 0 1 8 0v4'],
+		pulse: ['M3 12h4l3-8 4 16 3-8h4'],
+		search: ['C11 11 7', 'M20.5 20.5l-4.6-4.6'],
+		left: ['M15 18l-6-6 6-6'],
+		right: ['M9 18l6-6-6-6'],
+		font: ['M4 20L10 4h1l6 16', 'M6.5 14h8', 'M17 11h4v9'],
+		image: ['R3 4 18 16 2', 'C9 9.5 1.5', 'M21 16l-5-5L6 20'],
+		code: ['M8 7l-5 5 5 5', 'M16 7l5 5-5 5', 'M13.5 4l-3 16'],
+		play: ['R3 5 18 14 3', 'M10 9.5v5l4.5-2.5z'],
+		puzzle: ['M9 4h3a2 2 0 1 1 4 0h3v5a2 2 0 1 1 0 4v6h-6a2 2 0 1 0-4 0H4v-6a2 2 0 1 0 0-4V4z'],
+		spark: ['M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z', 'M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z'],
+		gauge: ['M12 14l4-4', 'M3.3 19a10 10 0 1 1 17.4 0'],
+		share: ['M12 3v12', 'M7 8l5-5 5 5', 'M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4'],
+		globe: ['C12 12 9', 'M3 12h18', 'M12 3c2.5 2.7 3.7 5.7 3.7 9s-1.2 6.3-3.7 9c-2.5-2.7-3.7-5.7-3.7-9S9.5 5.7 12 3z'],
+		flask: ['M9 3h6', 'M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3', 'M7.5 15h9'],
+		list: ['M9 6h11', 'M9 12h11', 'M9 18h11', 'M4.5 6h.01', 'M4.5 12h.01', 'M4.5 18h.01'],
+		clock: ['C12 12 9', 'M12 7.5V12l3 2']
+	};
+	function icon(name, px) {
+		var ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg');
+		var attrs = { class: 'ssc-ico', viewBox: '0 0 24 24', width: px || 18, height: px || 18, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' };
+		Object.keys(attrs).forEach(function (k) { s.setAttribute(k, attrs[k]); });
+		(ICONS[name] || []).forEach(function (d) {
+			var n, p = d.slice(1).split(' ');
+			if (d[0] === 'C') { n = document.createElementNS(ns, 'circle'); n.setAttribute('cx', p[0]); n.setAttribute('cy', p[1]); n.setAttribute('r', p[2]); }
+			else if (d[0] === 'R') { n = document.createElementNS(ns, 'rect'); n.setAttribute('x', p[0]); n.setAttribute('y', p[1]); n.setAttribute('width', p[2]); n.setAttribute('height', p[3]); n.setAttribute('rx', p[4]); }
+			else { n = document.createElementNS(ns, 'path'); n.setAttribute('d', d); }
+			s.appendChild(n);
+		});
+		return s;
+	}
+
+	/* An unmarked notice is a caution, as it always was. */
+	var BOX_ICON = { good: 'check', bad: 'alert', warn: 'alert', info: 'info' };
+	function box(kind, kids) {
+		kind = kind || 'warn';
+		return el('div', { class: 'notice-box ' + kind }, [icon(BOX_ICON[kind] || 'info'), el('div', { class: 'notice-text' }, kids)]);
+	}
+
+	/* The header says what visitors get from the plugin. Speed rules change it without a reload. */
+	function setStatus(on) {
+		var status = document.getElementById('ssc-status'), count = document.getElementById('ssc-count-speed');
+		if (count) { count.textContent = String(on); count.hidden = !on; }
+		if (!status) { return; }
+		status.textContent = '';
+		status.className = 'ssc-status' + (on ? ' is-on' : '');
+		status.appendChild(icon(on ? 'pulse' : 'lock'));
+		status.appendChild(el('span', {}, on ? on + ' speed rule' + (on === 1 ? '' : 's') + ' on for visitors' : 'Visitors see no changes'));
+	}
 	function fail(err) { show(box('bad', err.message), el('button', { class: 'button', on: { click: load } }, 'Back')); }
 
 	function load() {
@@ -326,6 +380,20 @@
 		);
 	}
 
-	window.SSCUI = { el: el, api: api, box: box, show: show };
+	/* What's new, on the version badge. Opening it once marks this version as seen for this person. */
+	var news = document.getElementById('ssc-whatsnew');
+	if (news) {
+		news.addEventListener('toggle', function () {
+			if (!news.open || !news.hasAttribute('data-unseen')) { return; }
+			news.removeAttribute('data-unseen');
+			var dot = news.querySelector('.ssc-dot');
+			if (dot) { dot.remove(); }
+			api('seen-version', 'POST').catch(function () {});
+		});
+		document.addEventListener('click', function (e) { if (news.open && !news.contains(e.target)) { news.open = false; } });
+		document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && news.open) { news.open = false; news.querySelector('summary').focus(); } });
+	}
+
+	window.SSCUI = { el: el, api: api, box: box, show: show, icon: icon, setStatus: setStatus, size: size };
 	if (SSC.tab === 'clean') { load(); }
 }());

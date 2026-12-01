@@ -96,7 +96,7 @@ Under **Past cleanups**, click **Restore or delete**:
 
 ## Check a page
 
-The **Speed** tab shows how fast a page is and what is slowing it down. Checking changes nothing on your site, and it adds no code to your front end.
+**Check a page**, in the **Speed** tab, shows how fast a page is and what is slowing it down. Checking changes nothing on your site, and it adds no code to your front end. Page builders' own templates aren't offered as pages to check, because visitors never open them. To change which post types are left out, use the `ssc_speed_not_pages` filter.
 
 - **Speed score:** mobile and desktop scores, lab measures and suggestions from Google PageSpeed Insights, plus real-visitor numbers when Google has them. Google has to be able to reach the site, so local sites and sites behind a login get no score.
 - **Page weight:** files, blocking files, CSS, JavaScript, third-party files, HTML size and uncached server response.
@@ -109,7 +109,15 @@ Without an API key, tests share Google's public quota and can be refused. A [fre
 
 ## Speed rules
 
-The **Speed** tab also holds rules that change how pages load for visitors. Rules come from suggested fixes after a page check, or from a JSON import. Each rule has its own switch, and turning one off undoes it right away. Rules are saved per site, so copy them to another site as JSON.
+The **Speed** tab also holds rules that change how pages load for visitors. Rules come from suggested fixes after a page check, or from a JSON import.
+
+The **Rules** view lists every rule, grouped by kind, and the fixes the last page check suggested, marked **Suggested**. A suggestion becomes a rule only when you test it and turn it on. Choose a rule to compare the page without it and with it, switch it **On** or **Off**, change where it applies, or **Test first**. Turning one off undoes it right away. The top of the screen always says how many rules are on for visitors.
+
+Rules are saved per site, so copy them to another site with **Import or share**.
+
+### Rule history
+
+Every change to the speed rules is kept as a numbered version in the **History** view: what changed, who changed it and when, and which rules were on. **Restore** puts every rule back exactly as it was in that version, on or off, and the restore is recorded too. The last 30 versions are kept. A test that ends with the rule kept shows as one version, "Turned on after testing", and one that runs out of time is undone by "Automatic".
 
 | Type | What it does | Fields |
 |---|---|---|
@@ -283,6 +291,10 @@ So far it has been tested on one disposable copy of a real site (about 270 pages
 - PHP 7.4 to 8.1, which are declared as supported but have not been run. PHP 8.2 to 8.4 passed a syntax check only.
 - Apache, nginx, shared hosting, and real server time limits
 - WooCommerce, tables with foreign keys or triggers, large sites, and a backup folder inside the web root
+
+## Changelog
+
+Release notes are in [readme.txt](readme.txt), under **Changelog**, and in the plugin under the version badge at the top of the screen (**What's new**).
 
 ## Good to know
 

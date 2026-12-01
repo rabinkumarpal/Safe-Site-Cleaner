@@ -96,7 +96,7 @@
 		var errs = [state.errors.mobile, state.errors.desktop].filter(Boolean).filter(function (e, i, a) { return a.indexOf(e) === i; });
 		var nodes = [];
 		if (!state.reachable) {
-			nodes.push(box('', 'Google cannot reach this site from the internet, so there is no speed score here. The file list below still works. Use this tab on the live site to get a score.'));
+			nodes.push(box('info', 'Google cannot reach this site from the internet, so there is no speed score here. The file list below still works. Use this tab on the live site to get a score.'));
 		} else {
 			nodes.push(el('div', { class: 'stats' }, [scoreTile('Mobile', m, state.errors.mobile), scoreTile('Desktop', d, state.errors.desktop)]));
 		}
@@ -244,10 +244,11 @@
 			el('h2', {}, 'Check a page'),
 			el('p', { class: 'muted' }, 'Shows how fast a page is and what is slowing it down. Checking changes nothing on your site.'),
 			picker(),
-			state.busy ? box('', state.busy) : null,
+			state.busy ? box('info', state.busy) : null,
 			state.errors.address ? box('bad', state.errors.address) : null
 		].concat(scores(), fixes(), assets(), [el('p', { class: 'muted section' }, ['PageSpeed API key: ', state.hasKey ? 'saved' : 'none', '. ', el('a', { href: SSC.page + '&tab=settings' }, 'Change in Settings'), '.'])]);
 		host.appendChild(el('div', { class: 'card' }, nodes));
+		if (ui.onFixes) { ui.onFixes(); }
 	}
 
 	function start() {
@@ -267,5 +268,17 @@
 		if (state.url) { fetchSaved().catch(function () {}); }
 	}
 
-	ui.speedCheck = { host: host, start: start, refresh: refresh, pages: function () { return testPages(); }, chosen: function () { return state.url; } };
+	/* The page being checked, by name, for the rule list's "Suggested for" heading. */
+	function page() {
+		var p = state.pages.filter(function (x) { return x.url === state.url; })[0];
+		return { url: state.url, label: p ? p.label : state.url.replace(location.origin, '') || 'this page' };
+	}
+
+	ui.speedCheck = {
+		host: host, start: start, refresh: refresh, page: page,
+		pages: function () { return testPages(); },
+		chosen: function () { return state.url; },
+		/* Fixes that can become rules. Advice stays in the check. */
+		fixes: function () { return state.fixes.filter(function (f) { return f.rule; }); }
+	};
 }());

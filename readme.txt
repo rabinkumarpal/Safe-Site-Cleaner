@@ -1,7 +1,7 @@
 === Safe Site Cleaner & Performance ===
 Requires at least: 5.9
 Requires PHP: 7.4
-Stable tag: 1.8.0
+Stable tag: 1.9.0
 License: GPL-2.0-or-later
 
 Finds unused plugins, media, leftovers and database bloat, then proves the site still works.
@@ -87,3 +87,41 @@ wp ssc apply --low-risk --yes
 wp ssc runs
 wp ssc restore <run> --yes
 wp ssc purge <run> --phrase="DELETE NOW"
+
+== Changelog ==
+
+= 1.9.0 =
+* New Speed tab layout: rules and suggested fixes in one list, with search and filters, and a detail pane that compares a page without and with each rule.
+* Fixes a page check suggests now show in the rule list, marked "Suggested", so it is clear they are not on until you test and turn them on.
+* Rule history: every change to the speed rules is kept as a numbered version, with who made it and when, and any of the last 30 versions can be restored.
+* What's new: the version badge at the top of the screen lists what changed in each release.
+* The top of the screen says how many speed rules are on for visitors.
+* Page builders' templates, such as Bricks templates, are no longer offered as pages to check or test on, and the home page is no longer listed twice.
+
+= 1.8.0 =
+* Renamed to Safe Site Cleaner & Performance. The folder, text domain and settings are unchanged.
+* A page check finds the page's main image and suggests preloading it at high priority, with an optional phone image.
+* Blocking stylesheets from other sites are suggested for deferring.
+
+= 1.7.0 =
+* Choose where each rule applies: page types, address patterns, phones or desktop, and logged-out or logged-in visitors.
+* New rules for YouTube, Vimeo and Google Maps embeds, embedded frames, click-to-play videos and background videos.
+
+= 1.5.0 =
+* Works alongside LiteSpeed Cache, WP Rocket, Autoptimize and Perfmatters: fixes they already do are not suggested, and overlapping rules show a warning.
+* WP Super Cache is cleared too, and the screen names only the caches it actually cleared.
+
+= 1.4.1 =
+* Suggested fixes are tested on real pages before they go live, as a ten-minute trial that turns itself off if a page gets worse.
+* Rules can be shared with another site as a profile file, checked before anything is imported.
+* New recipes remove the emoji script, jQuery Migrate and Dashicons for logged-out visitors.
+
+= 1.2.0 =
+* Check a page: Google PageSpeed scores, what each plugin adds, and every CSS and JavaScript file with its size and how it loads.
+* New Settings tab for the optional PageSpeed API key.
+
+= 1.1.0 =
+* New Speed tab with rules you can switch on and off, imported or copied as JSON.
+
+= 1.0.0 =
+* First beta: finds unused plugins, media, leftovers and database bloat, backs up, cleans, checks every page again and rolls back if anything got worse.

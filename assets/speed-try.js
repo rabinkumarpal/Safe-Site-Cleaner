@@ -228,6 +228,7 @@
 	function tryRules(rules, opts) {
 		if (running) { return Promise.resolve(); }
 		return api('speed/import', 'POST', { rules: rules }).then(function (d) {
+			if (ui.onRulesAdded) { ui.onRulesAdded(d.ids); }
 			return test({ ids: d.ids, created: d.created, label: opts.label, auto: opts.auto, pages: opts.pages });
 		});
 	}
