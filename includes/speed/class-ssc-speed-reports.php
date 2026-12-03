@@ -242,6 +242,8 @@ final class SSC_Speed_Reports {
 					$text = $name . substr( $text, strlen( $path ) );
 				}
 			}
+			// A page the report has no numbers for, such as when a test stopped early.
+			$text = (string) preg_replace( array( '~^/:~', '~^/[^\s:]+:~' ), array( 'home page:', 'a page:' ), $text );
 			return (string) preg_replace( '~(\{site\}[^\s?#"\']*)\?[^\s#"\']*~', '$1', $text ); // No query strings: they can carry IDs.
 		};
 		$site = $r['site'];
