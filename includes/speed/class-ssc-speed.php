@@ -50,6 +50,31 @@ final class SSC_Speed {
 			add_filter( 'script_loader_tag', array( __CLASS__, 'delay_script' ), 10, 2 );
 			add_action( 'wp_footer', array( __CLASS__, 'delay_loader' ), 100 );
 		}
+		if ( in_array( 'defer_script', $types, true ) ) {
+			// WordPress decides whether each script can safely be deferred, given what depends on it.
+			add_action( 'wp_enqueue_scripts', array( __CLASS__, 'defer_scripts' ), PHP_INT_MAX );
+			add_action( 'wp_print_scripts', array( __CLASS__, 'defer_scripts' ), 1 );
+		}
+		if ( in_array( 'unload_asset', $types, true ) ) {
+			// Again just before printing, for files a plugin adds late.
+			add_action( 'wp_enqueue_scripts', array( __CLASS__, 'unload' ), PHP_INT_MAX );
+			add_action( 'wp_print_styles', array( __CLASS__, 'unload' ), 1 );
+			add_action( 'wp_print_scripts', array( __CLASS__, 'unload' ), 1 );
+			add_action( 'wp_print_footer_scripts', array( __CLASS__, 'unload' ), 1 );
+		}
+		if ( array_intersect( array( 'preconnect', 'cdn' ), $types ) ) {
+			add_filter( 'wp_resource_hints', array( __CLASS__, 'preconnect' ), 10, 2 );
+		}
+		if ( in_array( 'font_display', $types, true ) ) {
+			add_filter( 'style_loader_src', array( __CLASS__, 'google_fonts_swap' ) );
+		}
+		if ( in_array( 'lazy_render', $types, true ) ) {
+			add_action( 'wp_head', array( __CLASS__, 'lazy_render' ), 99 );
+		}
+		if ( in_array( 'speculation', $types, true ) ) {
+			// WordPress 6.8 and later have their own speculative loading. This only changes how eager it is.
+			add_filter( 'wp_speculation_rules_configuration', array( __CLASS__, 'speculation' ) );
+		}
 		foreach ( SSC_Speed_Rules::enabled( 'recipe' ) as $rule ) {
 			SSC_Speed_Recipes::start( $rule['recipe'] );
 		}
@@ -226,6 +251,82 @@ final class SSC_Speed {
 			}
 		}
 		return self::$delayed;
+	}
+
+	public static function defer_scripts() {
+		if ( self::skip() ) {
+			return;
+		}
+		$scripts = wp_scripts();
+		foreach ( self::here( 'defer_script' ) as $rule ) {
+			foreach ( $rule['handles'] as $handle ) {
+				if ( isset( $scripts->registered[ $handle ] ) && ! $scripts->get_data( $handle, 'strategy' ) ) {
+					$scripts->add_data( $handle, 'strategy', 'defer' );
+				}
+			}
+		}
+	}
+
+	/** A file another enqueued file depends on still loads: WordPress brings dependencies along. */
+	public static function unload() {
+		if ( self::skip() ) {
+			return;
+		}
+		foreach ( self::here( 'unload_asset' ) as $rule ) {
+			array_map( 'js' === $rule['kind'] ? 'wp_dequeue_script' : 'wp_dequeue_style', $rule['handles'] );
+		}
+	}
+
+	public static function preconnect( $urls, $relation ) {
+		if ( 'preconnect' !== $relation || self::skip() ) {
+			return $urls;
+		}
+		// Origin => whether the connection is for CORS fetches. Font files are, so a font host's connection must be too.
+		$origins = array();
+		foreach ( self::here( 'preconnect' ) as $rule ) {
+			foreach ( $rule['origins'] as $origin ) {
+				$origins[ $origin ] = ( $origins[ $origin ] ?? false ) || false !== strpos( $origin, '//fonts.' );
+			}
+		}
+		foreach ( self::here( 'cdn' ) as $rule ) {
+			$p      = wp_parse_url( $rule['url'] );
+			$origin = $p['scheme'] . '://' . $p['host'] . ( isset( $p['port'] ) ? ':' . $p['port'] : '' );
+			$origins[ $origin ] = ( $origins[ $origin ] ?? false ) || in_array( 'fonts', $rule['types'], true );
+		}
+		foreach ( $origins as $origin => $cors ) {
+			$urls[] = $cors ? array( 'href' => $origin, 'crossorigin' => 'anonymous' ) : $origin;
+		}
+		return $urls;
+	}
+
+	/** Google Fonts stylesheets ask for text to show while fonts load. */
+	public static function google_fonts_swap( $src ) {
+		if ( ! self::skip() && self::here( 'font_display' ) && false !== strpos( (string) $src, 'fonts.googleapis.com' ) && false === strpos( (string) $src, 'display=' ) ) {
+			$src = add_query_arg( 'display', 'swap', $src );
+		}
+		return $src;
+	}
+
+	/** The height is a placeholder until a section is first drawn; the browser then remembers its real size. */
+	public static function lazy_render() {
+		if ( self::skip() ) {
+			return;
+		}
+		$css = '';
+		foreach ( self::here( 'lazy_render' ) as $rule ) {
+			$css .= $rule['selector'] . '{content-visibility:auto;contain-intrinsic-size:auto ' . (int) $rule['height'] . "px}\n";
+		}
+		if ( '' !== $css ) {
+			echo '<style id="ssc-lazy-render">' . $css . "</style>\n"; // phpcs:ignore WordPress.Security.EscapeOutput -- validated selectors.
+		}
+	}
+
+	public static function speculation( $config ) {
+		$rule = self::here( 'speculation' )[0] ?? null;
+		if ( ! $rule || self::skip() || ! is_array( $config ) ) {
+			return $config;
+		}
+		return array( 'mode' => $rule['mode'], 'eagerness' => $rule['eagerness'] );
 	}
 
 	public static function delay_script( $tag, $handle ) {

@@ -9,10 +9,21 @@ defined( 'ABSPATH' ) || exit;
 final class SSC_Speed_Catalog {
 
 	const GROUPS = array(
-		'images'  => 'Fonts and images',
-		'code'    => 'Stylesheets and scripts',
-		'video'   => 'Videos and embeds',
-		'plugins' => 'Plugin clean-ups',
+		'images'   => 'Fonts and images',
+		'code'     => 'Stylesheets and scripts',
+		'delivery' => 'Delivery and CDN',
+		'page'     => 'Page and navigation',
+		'video'    => 'Videos and embeds',
+		'plugins'  => 'Clean-ups',
+	);
+
+	/** Popular tricks this plugin leaves out on purpose, and why. Knowing why is part of choosing well. */
+	const NOT_OFFERED = array(
+		array( 'name' => 'Combine files', 'why' => 'With HTTP/2 and HTTP/3, browsers download many small files at once, so combining saves little. A combined file changes whenever any part of it changes, so visitors download it again and again, and joining scripts often breaks the order they need.' ),
+		array( 'name' => 'Remove version numbers from file addresses', 'why' => 'The ?ver= number is how browsers know a file changed after an update. Without it, visitors can keep old, broken copies, and nothing loads faster.' ),
+		array( 'name' => 'Remove unused CSS automatically', 'why' => 'Knowing which styles a page never uses means loading every page at every size and in every state, such as open menus and pop-ups. Done automatically, it often removes styles visitors need later.' ),
+		array( 'name' => 'Lazy-load every image', 'why' => 'The main image at the top of a page must load at once; lazy-loading it delays what visitors see first. WordPress and page builders already lazy-load images further down.' ),
+		array( 'name' => 'Minify CSS and JavaScript', 'why' => 'Themes and plugins already ship minified files, and minifying them again can break code. Where a file isn\'t minified, its theme or plugin is the right place to fix that.' ),
 	);
 
 	/**
@@ -159,6 +170,130 @@ final class SSC_Speed_Catalog {
 			'check'    => 'Compare both versions for missing icons.',
 			'template' => array( 'type' => 'recipe', 'label' => 'Stop loading Dashicons for visitors', 'recipe' => 'dashicons_visitors' ),
 		),
+		'font_display'              => array(
+			'group'    => 'images',
+			'name'     => 'Show text while fonts load',
+			'risk'     => 'low',
+			'needs'    => '',
+			'detect'   => false,
+			'why'      => 'Some fonts keep text invisible until their file arrives. Asking for a swap shows the text at once in a fallback font, then switches when the web font is ready.',
+			'when'     => 'Suggested when a checked page loads Google Fonts without asking for this. It also covers fonts declared in the page itself; fonts declared in a theme\'s stylesheet file keep their own setting.',
+			'wrong'    => 'Text may shift slightly when the web font replaces the fallback.',
+			'check'    => 'Text is readable at once in the test, and layout shift stays about the same.',
+			'template' => array( 'type' => 'font_display', 'label' => 'Show text while fonts load' ),
+		),
+		'defer_script'              => array(
+			'group'  => 'code',
+			'name'   => 'Defer scripts',
+			'risk'   => 'test',
+			'needs'  => 'scripts_defer',
+			'detect' => false,
+			'why'    => 'A script in the page head stops the browser reading the page until it has downloaded and run. Deferred, it downloads alongside the page and runs, still in order, once the page has been read.',
+			'when'   => 'Never suggested by itself, because whether a script can wait depends on the theme. Pick scripts from the pages checked, or type their names.',
+			'wrong'  => 'Code in the page that expects the script to be ready at once, such as an inline jQuery call, stops working. WordPress won\'t defer a script that something loaded straight away depends on, which keeps most cases safe.',
+			'check'  => 'The test reports new script errors. Also click through menus, sliders and forms.',
+		),
+		'unload_asset'              => array(
+			'group'  => 'code',
+			'name'   => 'Don\'t load a file on some pages',
+			'risk'   => 'test',
+			'needs'  => 'unload',
+			'detect' => false,
+			'why'    => 'Plugins often load their files on every page, even where their feature isn\'t used, such as a form plugin\'s files on pages without a form.',
+			'when'   => 'Never suggested by itself. Choose a stylesheet or script, and the pages that don\'t need it.',
+			'wrong'  => 'On a page that does use the feature, it breaks or loses its styling. A file that another loaded file depends on still loads, because WordPress brings dependencies along.',
+			'check'  => 'The file disappears from that page\'s file list in a page check, and the page looks and works the same.',
+		),
+		'preconnect'                => array(
+			'group' => 'delivery',
+			'name'  => 'Connect early to other sites',
+			'risk'  => 'low',
+			'needs' => 'origins',
+			'why'   => 'Reaching another server takes several round trips before any file arrives. Connecting as the page starts saves that time for files needed early, such as fonts or a booking widget.',
+			'when'  => 'Suggested when a checked page waits on files from other sites. At most two are offered, because unused connections are wasted effort.',
+			'wrong' => 'Very little. A connection the page doesn\'t use is dropped after a few seconds.',
+			'check' => '"Main content appears" can come a little sooner when that site\'s files are needed early.',
+		),
+		'cdn'                       => array(
+			'group'  => 'delivery',
+			'name'   => 'Serve files from a CDN',
+			'risk'   => 'test',
+			'needs'  => 'cdn',
+			'detect' => false,
+			'why'    => 'A CDN keeps copies of your files on servers near your visitors, so they arrive faster and your own server does less work.',
+			'when'   => 'Never suggested by itself, because it needs a CDN set to copy this site, such as a Bunny, KeyCDN or Cloudflare pull zone. You enter its address.',
+			'wrong'  => 'If the CDN isn\'t set up, every moved file fails to load and the page breaks; the test catches this before visitors see it. Fonts also need the CDN to allow other sites to use them (CORS), so they are a separate choice.',
+			'check'  => 'In the test, files come from the CDN address and none fail to load.',
+		),
+		'minify_html'               => array(
+			'group'    => 'page',
+			'name'     => 'Minify HTML',
+			'risk'     => 'test',
+			'needs'    => '',
+			'detect'   => false,
+			'why'      => 'Page builders produce HTML with deep indentation and comments. Removing them makes every page a little smaller.',
+			'when'     => 'Never suggested by itself: with compression, the saving is usually only a few KB.',
+			'wrong'    => 'Very little. Line breaks are kept, and code blocks, scripts and styles are left alone. Comments that caches rely on are kept.',
+			'check'    => '"Page HTML" in a page check goes down a little, and the page looks the same.',
+			'template' => array( 'type' => 'minify_html', 'label' => 'Minify HTML' ),
+		),
+		'lazy_render'               => array(
+			'group'  => 'page',
+			'name'   => 'Lazy-render content below the fold',
+			'risk'   => 'test',
+			'needs'  => 'selector',
+			'detect' => false,
+			'why'    => 'On long pages, the browser lays out every section before it shows anything. Letting it skip sections far down until a visitor scrolls near them saves that work.',
+			'when'   => 'Never suggested by itself. You choose which sections, usually everything after the first two.',
+			'wrong'  => 'Scroll effects that measure sections, such as pinned stories or scroll-scrubbed text, can jump. The scroll bar may resize a little as sections are drawn.',
+			'check'  => 'In the test the page height stays about the same, and scroll effects still play smoothly.',
+		),
+		'speculation'               => array(
+			'group'    => 'page',
+			'name'     => 'Load the next page early',
+			'risk'     => 'low',
+			'needs'    => 'speculation',
+			'detect'   => false,
+			'why'      => 'WordPress already starts loading a page when a link is clicked. Starting when a visitor hovers over or presses a link makes the next page open almost at once.',
+			'when'     => 'Never suggested by itself. You choose when to start, and whether to only download the next page or fully prepare it.',
+			'wrong'    => 'Visitors download some pages they don\'t open. Fully preparing a page ("prerender") also runs its scripts early, so analytics may count a visit that never happened; downloading only is safer.',
+			'check'    => 'Hover over a link, then click: the next page should appear almost at once.',
+			'template' => array( 'type' => 'speculation', 'label' => 'Load the next page early', 'mode' => 'prefetch', 'eagerness' => 'moderate' ),
+		),
+		'recipe:block_css'          => array(
+			'group'    => 'plugins',
+			'name'     => 'Drop block editor styles on pages without blocks',
+			'risk'     => 'test',
+			'needs'    => '',
+			'why'      => 'WordPress loads the block editor\'s stylesheets on every page. Pages built with a page builder, such as Bricks, usually don\'t use them.',
+			'when'     => 'Suggested when a checked page loads the block editor\'s stylesheets. They are only dropped on posts and pages whose own content has no blocks.',
+			'wrong'    => 'Blocks shown outside the page\'s own content, such as block widgets in a footer, lose their styling.',
+			'check'    => 'Compare both versions: widgets, buttons and embeds look the same.',
+			'template' => array( 'type' => 'recipe', 'label' => 'Drop block editor styles on pages without blocks', 'recipe' => 'block_css' ),
+		),
+		'recipe:wp_embed'           => array(
+			'group'    => 'plugins',
+			'name'     => 'Remove the WordPress embed script',
+			'risk'     => 'low',
+			'needs'    => '',
+			'why'      => 'WordPress adds a script that lets posts from other WordPress sites be embedded in yours.',
+			'when'     => 'Suggested when a checked page loads it.',
+			'wrong'    => 'Posts embedded from other WordPress sites show as plain links.',
+			'check'    => 'One script fewer in the test.',
+			'template' => array( 'type' => 'recipe', 'label' => 'Remove the WordPress embed script', 'recipe' => 'wp_embed' ),
+		),
+		'recipe:head_cleanup'       => array(
+			'group'    => 'plugins',
+			'name'     => 'Tidy the page head',
+			'risk'     => 'low',
+			'needs'    => '',
+			'detect'   => false,
+			'why'      => 'WordPress adds links to the page head that visitors never use. Removing them makes every page slightly smaller and shows less about the site.',
+			'when'     => 'Never suggested by itself, because the gain is small.',
+			'wrong'    => 'Old blog-editing apps, and tools that find your API or embeds through the page head, stop finding them. The API itself keeps working.',
+			'check'    => 'In the page source, the generator tag and those links are gone.',
+			'template' => array( 'type' => 'recipe', 'label' => 'Tidy the page head', 'recipe' => 'head_cleanup' ),
+		),
 	);
 
 	/** The catalog key for a rule, such as "defer_style" or "recipe:wp_emoji". */
@@ -250,6 +385,10 @@ final class SSC_Speed_Catalog {
 				$entry['note']   = $other . ' already does this, so it isn\'t needed twice.';
 			} elseif ( $entry['fix'] ) {
 				$entry['status'] = 'suggested';
+			} elseif ( false === ( $item['detect'] ?? true ) ) {
+				// A page check can't tell whether the site needs it, so it is offered to try, not claimed to fit.
+				$entry['status'] = 'optional';
+				$entry['note']   = 'A page check can\'t tell whether your site needs this. Try it if it suits your site; the test shows the difference.';
 			} elseif ( ! $checked ) {
 				$entry['status'] = 'unchecked';
 			} elseif ( $item['needs'] && $entry['picks'] ) {
@@ -264,6 +403,7 @@ final class SSC_Speed_Catalog {
 			'items'   => $items,
 			'checked' => array_values( array_column( $checked, 'label' ) ),
 			'groups'  => array_values( self::GROUPS ),
+			'not_offered' => self::NOT_OFFERED,
 		);
 	}
 
@@ -272,7 +412,7 @@ final class SSC_Speed_Catalog {
 	 * stylesheets and scripts by handle. A caution marks a pick that usually breaks the page.
 	 */
 	private static function candidates( array $checked ) {
-		$out     = array( 'fonts' => array(), 'image' => array(), 'styles' => array(), 'scripts' => array() );
+		$out     = array( 'fonts' => array(), 'image' => array(), 'styles' => array(), 'scripts' => array(), 'scripts_defer' => array(), 'unload' => array(), 'origins' => array(), 'cdn' => array(), 'selector' => array(), 'speculation' => array() );
 		$taken   = array(); // Handles a rule already covers.
 		$biggest = array();
 		foreach ( SSC_Speed_Rules::all() as $rule ) {
@@ -290,10 +430,18 @@ final class SSC_Speed_Catalog {
 				}
 			}
 			foreach ( $scan['assets'] ?? array() as $r ) {
+				$host = (string) wp_parse_url( (string) $r['url'], PHP_URL_HOST );
+				if ( $r['third_party'] && '' !== $host ) {
+					$origin = (string) wp_parse_url( (string) $r['url'], PHP_URL_SCHEME ) . '://' . strtolower( $host );
+					self::seen( $out['origins'], $origin, array( 'origin' => $origin, 'label' => $origin, 'owner' => $r['owner'], 'state' => $r['state'] ), $c['label'] );
+				}
 				if ( ! $r['handle'] || ! preg_match( '~^[A-Za-z0-9_.-]{1,100}$~', $r['handle'] ) || in_array( $r['handle'], $taken, true ) ) {
 					continue;
 				}
-				$base = array( 'handle' => $r['handle'], 'label' => $r['handle'], 'file' => $r['file'], 'owner' => $r['owner'], 'bytes' => $r['bytes'], 'state' => $r['state'], 'caution' => '' );
+				$base  = array( 'handle' => $r['handle'], 'label' => $r['handle'], 'file' => $r['file'], 'owner' => $r['owner'], 'bytes' => $r['bytes'], 'state' => $r['state'], 'caution' => '', 'kind' => $r['kind'] );
+				$theme = false !== stripos( $r['owner'], '(theme)' );
+				$jq    = (bool) preg_match( '~^jquery(-core|-migrate)?$~', $r['handle'] );
+				self::seen( $out['unload'], $r['kind'] . ':' . $r['handle'], array( 'caution' => $theme ? 'This belongs to your theme. Pages usually break without it.' : ( $jq ? 'Many scripts need jQuery. Pages that use them break without it.' : '' ) ) + $base, $c['label'] );
 				if ( 'css' === $r['kind'] && 'blocking' === $r['state'] ) {
 					self::seen( $out['styles'], $r['handle'], $base, $c['label'] );
 					if ( false !== stripos( $r['owner'], '(theme)' ) && ( $r['bytes'] ?? 0 ) >= ( $biggest[ $r['owner'] ] ?? 0 ) ) {
@@ -306,6 +454,10 @@ final class SSC_Speed_Catalog {
 						$base['caution'] = 'Your theme\'s script runs menus, sliders and forms. Delayed, they stay dead until the visitor scrolls or taps.';
 					}
 					self::seen( $out['scripts'], $r['handle'], $base, $c['label'] );
+					if ( 'deferred' !== $r['state'] ) {
+						$note = $jq ? 'Code inside the page often needs jQuery at once. Deferring it can break that code.' : ( $theme ? 'Your theme\'s script runs menus and sliders. Deferred, they start once the page has been read; check them in the test.' : '' );
+						self::seen( $out['scripts_defer'], $r['handle'], array( 'caution' => $note ) + $base, $c['label'] );
+					}
 				}
 			}
 		}

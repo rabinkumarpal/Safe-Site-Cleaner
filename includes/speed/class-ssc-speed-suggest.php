@@ -111,6 +111,40 @@ final class SSC_Speed_Suggest {
 		if ( ! empty( $videos['background'] ) && ! $covered['video_poster_only'] ) {
 			$offer( self::fix( 'Show the poster instead of ' . $videos['background'] . ' background video(s) on phones', 'Background videos are heavy on mobile data. Phones get the still image instead, and desktops keep the video. This needs a page cache that keeps separate copies for phones.', array( 'type' => 'video_poster_only', 'label' => 'Poster only for background videos on phones', 'where' => array( 'device' => 'phone' ) ) ) );
 		}
+		$block = array_intersect( SSC_Speed_Recipes::BLOCK_STYLES, $handles );
+		if ( $block && ! in_array( 'block_css', $covered['recipes'], true ) ) {
+			$offer( self::recipe( 'Drop the block editor stylesheets on pages without blocks', 'block_css' ) );
+		}
+		if ( in_array( 'wp-embed', $handles, true ) && ! in_array( 'wp_embed', $covered['recipes'], true ) ) {
+			$offer( self::recipe( 'Remove the WordPress embed script', 'wp_embed' ) );
+		}
+		$google = array_filter(
+			$rows,
+			static function ( $r ) {
+				return 'css' === $r['kind'] && false !== strpos( (string) $r['url'], 'fonts.googleapis.com' ) && false === strpos( (string) $r['url'], 'display=' );
+			}
+		);
+		if ( $google && ! $covered['font_display'] ) {
+			$offer( self::fix( 'Show text while Google Fonts load', 'This page loads Google Fonts without asking for text to show while they download, so headlines can stay invisible for a moment.', array( 'type' => 'font_display', 'label' => 'Show text while fonts load' ) ) );
+		}
+		// Other sites whose files the page waits on. Connecting early saves a round trip; more than two rarely helps.
+		$early = array();
+		foreach ( $rows as $r ) {
+			$p = wp_parse_url( (string) $r['url'] );
+			if ( $r['third_party'] && in_array( $r['state'], array( 'blocking', 'during_load' ), true ) && ! empty( $p['host'] ) && in_array( $p['scheme'] ?? '', array( 'http', 'https' ), true ) ) {
+				$early[ $p['scheme'] . '://' . strtolower( $p['host'] ) ] = true;
+			}
+		}
+		// Google's font files come from a second host the page can't see until the stylesheet arrives.
+		$google_css = array_filter( $rows, static function ( $r ) { return false !== strpos( (string) $r['url'], 'fonts.googleapis.com' ); } );
+		if ( $google_css ) {
+			$early['https://fonts.gstatic.com'] = true;
+		}
+		$early = array_slice( array_keys( $early ), 0, 2 );
+		if ( $early && ! $covered['preconnect'] ) {
+			$hosts = implode( ', ', array_map( static function ( $o ) { return (string) wp_parse_url( $o, PHP_URL_HOST ); }, $early ) );
+			$offer( self::fix( 'Connect early to ' . $hosts, 'The page waits on files from ' . $hosts . '. Connecting as the page starts saves the time it takes to reach that server.', array( 'type' => 'preconnect', 'label' => 'Connect early to ' . $hosts, 'origins' => $early ) ) );
+		}
 		if ( ! empty( $hints['fonts'] ) && ! $covered['preload_font'] ) {
 			$offer( self::fix( 'Fetch the main fonts early', 'Headlines often wait for their font. Fetching the first fonts early can help, but preloading the wrong one wastes data, so compare before applying.', array( 'type' => 'preload_font', 'label' => 'Preload main fonts', 'files' => array_slice( $hints['fonts'], 0, 2 ) ) ) );
 		}
@@ -156,7 +190,7 @@ final class SSC_Speed_Suggest {
 
 	/** What enabled rules already handle. */
 	private static function covered() {
-		$c = array( 'preload_image' => false, 'eager_first_image' => false, 'recipes' => array(), 'preload_font' => false, 'handles' => array(), 'lazy_iframes' => false, 'video_facade' => false, 'video_preload' => false, 'video_poster_only' => false );
+		$c = array( 'preload_image' => false, 'eager_first_image' => false, 'recipes' => array(), 'preload_font' => false, 'handles' => array(), 'lazy_iframes' => false, 'video_facade' => false, 'video_preload' => false, 'video_poster_only' => false, 'font_display' => false, 'preconnect' => false );
 		foreach ( SSC_Speed_Rules::enabled() as $r ) {
 			if ( isset( $c[ $r['type'] ] ) ) {
 				$c[ $r['type'] ] = true;

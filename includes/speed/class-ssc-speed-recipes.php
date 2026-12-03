@@ -23,7 +23,13 @@ final class SSC_Speed_Recipes {
 		'wp_emoji'           => 'Removes the script WordPress adds to draw emoji on old browsers. Current browsers show emoji without it.',
 		'jquery_migrate'     => 'Stops loading jQuery Migrate, which only helps code written for old versions of jQuery.',
 		'dashicons_visitors' => 'Stops loading the Dashicons icon font for logged-out visitors, unless another stylesheet needs it. Logged-in users keep it for the admin bar.',
+		'block_css'          => 'Drops the block editor\'s stylesheets on pages whose content has no blocks, such as pages built with a page builder.',
+		'wp_embed'           => 'Removes the script WordPress adds so other WordPress sites\' posts can be embedded in yours.',
+		'head_cleanup'       => 'Removes links in the page head that visitors never use: the editing-app address, the generator tag, the short link and the API and embed discovery links.',
 	);
+
+	/** Stylesheets the block editor adds to every page. */
+	const BLOCK_STYLES = array( 'wp-block-library', 'wp-block-library-theme', 'global-styles', 'classic-theme-styles', 'core-block-supports' );
 
 	public static function exists( $name ) {
 		return isset( self::LIST[ $name ] );
@@ -61,6 +67,14 @@ final class SSC_Speed_Recipes {
 		} elseif ( 'dashicons_visitors' === $name ) {
 			add_action( 'wp_print_styles', array( __CLASS__, 'drop_dashicons' ), 1 );
 			add_action( 'wp_print_footer_scripts', array( __CLASS__, 'drop_dashicons' ), 1 );
+		} elseif ( 'block_css' === $name ) {
+			add_action( 'wp_enqueue_scripts', array( __CLASS__, 'drop_block_css' ), PHP_INT_MAX );
+			add_action( 'wp_print_styles', array( __CLASS__, 'drop_block_css' ), 1 );
+			add_action( 'wp_print_footer_scripts', array( __CLASS__, 'drop_block_css' ), 1 );
+		} elseif ( 'wp_embed' === $name ) {
+			add_action( 'wp_print_footer_scripts', array( __CLASS__, 'drop_embed' ), 1 );
+		} elseif ( 'head_cleanup' === $name ) {
+			add_action( 'wp', array( __CLASS__, 'tidy_head' ) );
 		}
 	}
 
@@ -89,6 +103,35 @@ final class SSC_Speed_Recipes {
 		if ( ! is_user_logged_in() && ! SSC_Speed::skip() && SSC_Speed::recipe_here( 'dashicons_visitors' ) ) {
 			wp_dequeue_style( 'dashicons' );
 		}
+	}
+
+	/** Only on a single post or page whose own content has no blocks. Lists and archives keep them. */
+	public static function drop_block_css() {
+		if ( SSC_Speed::skip() || ! SSC_Speed::recipe_here( 'block_css' ) || ! is_singular() ) {
+			return;
+		}
+		$post = get_queried_object();
+		if ( $post instanceof WP_Post && ! has_blocks( $post ) ) {
+			array_map( 'wp_dequeue_style', self::BLOCK_STYLES );
+		}
+	}
+
+	public static function drop_embed() {
+		if ( ! SSC_Speed::skip() && SSC_Speed::recipe_here( 'wp_embed' ) ) {
+			wp_dequeue_script( 'wp-embed' );
+		}
+	}
+
+	public static function tidy_head() {
+		if ( SSC_Speed::skip() || ! SSC_Speed::recipe_here( 'head_cleanup' ) ) {
+			return;
+		}
+		remove_action( 'wp_head', 'rsd_link' );
+		remove_action( 'wp_head', 'wlwmanifest_link' );
+		remove_action( 'wp_head', 'wp_generator' );
+		remove_action( 'wp_head', 'wp_shortlink_wp_head', 10 );
+		remove_action( 'wp_head', 'rest_output_link_wp_head', 10 );
+		remove_action( 'wp_head', 'wp_oembed_add_discovery_links' );
 	}
 
 	public static function drop_sureforms() {

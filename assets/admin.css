@@ -316,3 +316,55 @@
 .ssc .ssc-detail .ssc-facts { margin-top:2px; }
 .ssc .ssc-detail .ssc-opts { margin-bottom:12px; }
 .ssc .ssc-detail .ssc-opt input[type=checkbox], .ssc .ssc-detail .ssc-opt input[type=radio] { margin-top:2px; }
+
+/* Narrow screens. Switches stay on one line and scroll sideways instead of squashing their labels. */
+.ssc .ssc-seg { max-width:100%; overflow-x:auto; flex-wrap:nowrap; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.ssc .ssc-seg::-webkit-scrollbar { display:none; }
+.ssc .ssc-seg button, .ssc .ssc-chips button { white-space:nowrap; flex:none; }
+.ssc .ssc-views { min-width:0; }
+.ssc .ssc-views > .ssc-seg { flex:0 1 auto; }
+.ssc .ssc-opt b, .ssc .ssc-item .t { overflow-wrap:anywhere; }
+@media (max-width:960px) {
+	.ssc .ssc-tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+	.ssc .ssc-tabs::-webkit-scrollbar { display:none; }
+	.ssc .ssc-tab { flex:none; }
+	.ssc .ssc-status { flex:none; padding-left:12px; }
+	.ssc .ssc-detail { padding:18px 16px 20px; }
+}
+@media (max-width:782px) {
+	.ssc .ssc-head { flex-wrap:wrap; margin-top:6px; }
+	.ssc .ssc-head h1 { font-size:20px; }
+	.ssc .ssc-whatsnew-panel { right:auto; left:0; }
+	.ssc .ssc-status { display:none; }
+	.ssc .ssc-title-row h2 { font-size:20px; }
+	.ssc .ssc-pager span { display:none; }
+	.ssc .ssc-version-row { grid-template-columns:36px minmax(0,1fr); }
+	.ssc .ssc-version-row > .button { grid-column:2; justify-self:start; }
+	.ssc .ssc-opt { grid-template-columns:auto minmax(0,1fr); }
+	.ssc .ssc-opt > :last-child:not(:first-child):not(:nth-child(2)) { grid-column:2; }
+	.ssc .picker select, .ssc .picker input[type=text] { min-width:0; width:100%; }
+	.ssc .fix { grid-template-columns:1fr; }
+	.ssc .preview-col { max-width:none; }
+	.ssc .ssc-detail-actions .spacer { display:none; }
+	.ssc .weight { grid-template-columns:1fr 70px; }
+}
+
+/* Library: optional rules, your own rules */
+.ssc .ssc-tag.optional { background:#eef6ff; color:#1d5fa8; }
+.ssc .ssc-mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:13px; }
+.ssc .ssc-make { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:10px; margin-top:14px; }
+.ssc .ssc-make-card { appearance:none; font:inherit; text-align:left; display:flex; gap:10px; align-items:flex-start; padding:14px; border:1px solid var(--line); border-radius:var(--r); background:#fff; cursor:pointer; color:var(--ink); }
+.ssc .ssc-make-card:hover { border-color:var(--accent-line); background:var(--accent-soft); }
+.ssc .ssc-make-card:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.ssc .ssc-make-card .ssc-ico { color:var(--accent); margin-top:1px; }
+.ssc .ssc-make-card b { display:block; font-size:14px; }
+.ssc .ssc-make-card .muted { display:block; font-size:12.5px; margin-top:3px; line-height:1.45; }
+.ssc .ssc-detail input.regular-text { max-width:100%; }
+@media (max-width:960px) {
+	/* A soft edge shows the switch scrolls on, rather than ending at a cut-off word. */
+	.ssc .ssc-views > .ssc-seg, .ssc .ssc-tabs { -webkit-mask-image:linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image:linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right:24px; }
+}
+/* WordPress draws a white tick and leaves the fill to the colour scheme, so the fill is set here. */
+.ssc input[type=checkbox]:checked { background:var(--accent); border-color:var(--accent); }
+.ssc .ssc-opt > span:empty { display:none; }
+.ssc input[type=file] { max-width:100%; }

@@ -1,7 +1,7 @@
 === Safe Site Cleaner & Performance ===
 Requires at least: 5.9
 Requires PHP: 7.4
-Stable tag: 1.11.0
+Stable tag: 1.12.0
 License: GPL-2.0-or-later
 
 Finds unused plugins, media, leftovers and database bloat, then proves the site still works.
@@ -89,6 +89,14 @@ wp ssc restore <run> --yes
 wp ssc purge <run> --phrase="DELETE NOW"
 
 == Changelog ==
+
+= 1.12.0 =
+* 11 new speed rules, 24 in all: defer scripts, don't load a file on some pages, connect early to other sites, serve files from a CDN, show text while fonts load, minify HTML, lazy-render content below the fold, load the next page early, drop block editor styles on pages without blocks, remove the WordPress embed script, and tidy the page head.
+* Create your own rule: choose what it does, pick files from your page checks or type them in, checked as you type, then test it like any other rule. Rules are built from these blocks, never from pasted code.
+* The library has a new "Optional" status for rules a page check can't detect, and a "Not offered, and why" section explaining tricks such as combining files that this plugin leaves out on purpose.
+* Page checks now also suggest connecting early to other sites, showing text while Google Fonts load, and the two new clean-ups.
+* The screen works on phones and tablets: switches stay on one line and scroll sideways instead of squashing.
+* Ticked boxes and chosen options look the same in every admin colour scheme.
 
 = 1.11.0 =
 * New rule library in the Speed tab: all 13 speed rules the plugin knows, with what each does, when it is suggested, what can go wrong, how to tell it worked, and its risk.

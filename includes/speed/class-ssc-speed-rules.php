@@ -27,7 +27,18 @@ final class SSC_Speed_Rules {
 		'video_facade'      => 'Shows a preview with a play button instead of the embedded player. The real player loads when a visitor clicks.',
 		'video_preload'     => 'Stops videos that only play when clicked from downloading before anyone presses play.',
 		'video_poster_only' => 'Shows the poster image instead of a muted background video that plays by itself.',
+		'defer_script'      => 'Lets these scripts download alongside the page and run once it has been read, instead of holding it up.',
+		'unload_asset'      => 'Stops loading this file where the rule applies.',
+		'preconnect'        => 'Connects to these sites as the page starts, so their files arrive sooner.',
+		'font_display'      => 'Shows text straight away in a fallback font while a web font loads, instead of hiding it.',
+		'cdn'               => 'Serves your theme, plugin and media files from your CDN instead of this server.',
+		'minify_html'       => 'Removes spaces, line breaks and comments from the page\'s HTML.',
+		'lazy_render'       => 'Lets the browser skip laying out content further down the page until a visitor scrolls near it.',
+		'speculation'       => 'Starts loading the next page when a visitor hovers over or presses a link, so it opens almost at once.',
 	);
+
+	/** File types a CDN rule can serve. Fonts need the CDN to allow other sites, so they are a choice. */
+	const CDN_TYPES = array( 'css', 'js', 'images', 'fonts' );
 
 	public static function all() {
 		$rules = get_option( self::OPTION, array() );
@@ -363,6 +374,40 @@ final class SSC_Speed_Rules {
 				$rule['nocookie'] = false !== ( $row['nocookie'] ?? true );
 				$key              = 'video';
 				break;
+			case 'defer_script':
+				$rule['handles'] = self::handles( $row['handles'] ?? null );
+				$key             = implode( ',', $rule['handles'] );
+				break;
+			case 'unload_asset':
+				$rule['kind'] = 'js' === ( $row['kind'] ?? '' ) ? 'js' : 'css';
+				$rule['handles'] = self::handles( $row['handles'] ?? null );
+				$key             = $rule['kind'] . ':' . implode( ',', $rule['handles'] );
+				break;
+			case 'preconnect':
+				$rule['origins'] = self::origins( $row['origins'] ?? null );
+				$key             = implode( ',', $rule['origins'] );
+				break;
+			case 'font_display':
+			case 'minify_html':
+				$key = $type;
+				break;
+			case 'cdn':
+				$rule['url']   = self::cdn_url( $row['url'] ?? '' );
+				$types         = array_values( array_intersect( self::CDN_TYPES, array_map( 'strval', (array) ( $row['types'] ?? array( 'css', 'js', 'images' ) ) ) ) );
+				$rule['types'] = $types ? $types : array( 'css', 'js', 'images' );
+				$key           = 'cdn';
+				break;
+			case 'lazy_render':
+				$rule['selector'] = self::selector( $row['selector'] ?? '' );
+				$rule['height']   = max( 100, min( 3000, (int) ( $row['height'] ?? 800 ) ) );
+				$key              = $rule['selector'];
+				break;
+			case 'speculation':
+				$rule['mode']      = 'prerender' === ( $row['mode'] ?? '' ) ? 'prerender' : 'prefetch';
+				// WordPress refuses "eager" for its own rules, so only the two it accepts are offered.
+				$rule['eagerness'] = 'conservative' === ( $row['eagerness'] ?? '' ) ? 'conservative' : 'moderate';
+				$key               = 'speculation';
+				break;
 			case 'recipe':
 				$rule['recipe'] = (string) ( $row['recipe'] ?? '' );
 				if ( ! SSC_Speed_Recipes::exists( $rule['recipe'] ) ) {
@@ -403,6 +448,49 @@ final class SSC_Speed_Rules {
 			throw new InvalidArgumentException( 'Invalid image "' . sanitize_text_field( $file ) . '". Use an image path inside uploads, such as 2026/05/hero.webp.' );
 		}
 		return $file;
+	}
+
+	/** Other sites to connect to early, as https://host or https://host:port. At most six, as each costs a connection. */
+	private static function origins( $list ) {
+		$out = array();
+		foreach ( is_array( $list ) ? $list : array() as $origin ) {
+			$p = wp_parse_url( trim( (string) $origin ) );
+			if ( ! $p || ! in_array( $p['scheme'] ?? '', array( 'http', 'https' ), true ) || empty( $p['host'] ) || ! preg_match( '~^[a-z0-9.-]+$~i', $p['host'] ) || isset( $p['user'] ) || ( isset( $p['path'] ) && '/' !== $p['path'] ) || isset( $p['query'] ) ) {
+				throw new InvalidArgumentException( 'Invalid site "' . sanitize_text_field( (string) $origin ) . '". Use an address such as https://fonts.gstatic.com.' );
+			}
+			$out[] = strtolower( $p['scheme'] . '://' . $p['host'] ) . ( isset( $p['port'] ) ? ':' . (int) $p['port'] : '' );
+		}
+		$out = array_values( array_unique( $out ) );
+		if ( ! $out || count( $out ) > 6 ) {
+			throw new InvalidArgumentException( $out ? 'Connect early to six sites at most. Each one costs the visitor a connection.' : 'It needs at least one site.' );
+		}
+		return $out;
+	}
+
+	/** A CDN address on another host, with no query, such as https://cdn.example.com or https://example.b-cdn.net/site. */
+	private static function cdn_url( $url ) {
+		$url = untrailingslashit( trim( (string) $url ) );
+		$p   = wp_parse_url( $url );
+		$own = wp_parse_url( home_url() );
+		if ( ! $p || ! in_array( $p['scheme'] ?? '', array( 'http', 'https' ), true ) || empty( $p['host'] ) || ! preg_match( '~^[a-z0-9.-]+$~i', $p['host'] ) || isset( $p['user'] ) || isset( $p['query'] ) || isset( $p['fragment'] ) || ( isset( $p['path'] ) && ! preg_match( '~^(/[A-Za-z0-9._-]+)+$~', $p['path'] ) ) ) {
+			throw new InvalidArgumentException( 'Invalid CDN address. Use one such as https://cdn.example.com.' );
+		}
+		if ( strtolower( $p['host'] ) === strtolower( $own['host'] ?? '' ) ) {
+			throw new InvalidArgumentException( 'The CDN address must be on another host than this site.' );
+		}
+		return strtolower( $p['scheme'] . '://' . $p['host'] ) . ( isset( $p['port'] ) ? ':' . (int) $p['port'] : '' ) . ( $p['path'] ?? '' );
+	}
+
+	/**
+	 * A CSS selector for the content to lazy-render. It ends up inside a style element, so anything that
+	 * could close the rule or the element is refused.
+	 */
+	private static function selector( $selector ) {
+		$selector = trim( preg_replace( '~\s+~', ' ', (string) $selector ) );
+		if ( '' === $selector || strlen( $selector ) > 200 || ! preg_match( '~^[A-Za-z0-9_\-#.:>+\~*\[\]="\'(), ]+$~', $selector ) ) {
+			throw new InvalidArgumentException( 'Invalid selector. Use a CSS selector such as main > section:nth-of-type(n+3).' );
+		}
+		return $selector;
 	}
 
 	/** Font paths relative to the uploads folder. */

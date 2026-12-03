@@ -117,7 +117,7 @@ Rules are saved per site, so copy them to another site with **Import or share**.
 
 ### Rule library
 
-The **Library** view lists all 13 speed rules the plugin knows, grouped like the rule list. For each one it explains what the rule does, when it is suggested, what can go wrong, how to tell it worked, and how risky it is, with a Without / With comparison.
+The **Library** view lists all 24 speed rules the plugin knows, grouped like the rule list. For each one it explains what the rule does, when it is suggested, what can go wrong, how to tell it worked, and how risky it is, with a Without / With comparison.
 
 Each rule also says what it means for your site, based on the pages you have checked:
 
@@ -127,7 +127,25 @@ Each rule also says what it means for your site, based on the pages you have che
 - **Another plugin:** a speed plugin already does this job, so it isn't needed twice.
 - **Not needed:** none of the checked pages needs it, with the reason. **Add it switched off** keeps it for later.
 
+- **Optional:** a page check can't tell whether your site needs it, such as a CDN or minifying HTML. Try it if it suits your site; the test shows the difference.
+
 Nothing in the library turns on by itself. Several low-risk suggestions can be tested together; anything riskier is tested on its own, so a problem always points to one rule.
+
+**Create your own rule** starts from a rule that takes your own choices: files to defer, delay or not load on some pages, fonts or an image to preload, sites to connect to early, a CDN address, sections to lazy-render, or how early to load the next page. Pick files from your page checks or type them; names are checked as you type, and a name not seen on any checked page is pointed out. Rules are built from these blocks, never from pasted code, so each one stays checkable and easy to undo.
+
+**Not offered, and why** explains popular tricks this plugin leaves out on purpose: combining files, removing version numbers from file addresses, removing unused CSS automatically, lazy-loading every image, and minifying CSS and JavaScript again.
+
+| New in 1.12.0 | What it does |
+|---|---|
+| `defer_script` | Lets chosen scripts download alongside the page and run once it has been read. WordPress decides whether each can safely wait. |
+| `unload_asset` | Stops loading a chosen stylesheet or script where the rule applies. Dependencies still load. |
+| `preconnect` | Connects to up to six other sites as the page starts. |
+| `cdn` | Moves this site's stylesheet, script, image and, if chosen, font addresses to a pull CDN, keeping the path. Addresses inside scripts stay. |
+| `font_display` | Asks Google Fonts, and fonts declared in the page, to show text while they load. |
+| `minify_html` | Removes indentation, blank lines and comments, keeping line breaks; pre, textarea, scripts and styles are untouched. |
+| `lazy_render` | `content-visibility: auto` for sections matching a CSS selector. |
+| `speculation` | Makes WordPress's own speculative loading start on hover or press, and download or fully prepare the page. |
+| recipes `block_css`, `wp_embed`, `head_cleanup` | Drop block editor styles on pages without blocks, remove the embed script, tidy the page head. |
 
 ### Rule history
 

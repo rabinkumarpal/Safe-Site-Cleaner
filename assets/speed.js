@@ -47,15 +47,28 @@
 		video_facade: ['Videos and embeds', 'play'],
 		video_preload: ['Videos and embeds', 'play'],
 		video_poster_only: ['Videos and embeds', 'play'],
-		recipe: ['Plugin clean-ups', 'puzzle']
+		font_display: ['Fonts and images', 'font'],
+		defer_script: ['Stylesheets and scripts', 'code'],
+		unload_asset: ['Stylesheets and scripts', 'code'],
+		preconnect: ['Delivery and CDN', 'globe'],
+		cdn: ['Delivery and CDN', 'globe'],
+		minify_html: ['Page and navigation', 'gauge'],
+		lazy_render: ['Page and navigation', 'gauge'],
+		speculation: ['Page and navigation', 'gauge'],
+		recipe: ['Clean-ups', 'puzzle']
 	};
-	var GROUPS = ['Fonts and images', 'Stylesheets and scripts', 'Videos and embeds', 'Plugin clean-ups'];
+	var GROUPS = ['Fonts and images', 'Stylesheets and scripts', 'Delivery and CDN', 'Page and navigation', 'Videos and embeds', 'Clean-ups'];
 
 	function kind(type) { return KINDS[type] || ['Other', 'gauge']; }
 
 	function detail(r) {
 		if (r.type === 'preload_image') { return r.file ? r.file + (r.phone_file ? ' (phones: ' + r.phone_file + ')' : '') : ''; }
 		if (r.providers) { return r.providers.join(', ') + (r.nocookie && r.providers.indexOf('youtube') >= 0 ? ' (YouTube privacy mode)' : ''); }
+		if (r.origins) { return r.origins.join(', '); }
+		if (r.type === 'cdn') { return r.url ? r.url + ' (' + (r.types || []).join(', ') + ')' : ''; }
+		if (r.type === 'lazy_render') { return r.selector || ''; }
+		if (r.type === 'speculation') { return (r.mode === 'prerender' ? 'prepare the page' : 'download the page') + ', ' + (r.eagerness === 'conservative' ? 'on press' : 'on hover'); }
+		if (r.type === 'unload_asset' && r.handles) { return (r.kind === 'js' ? 'script: ' : 'stylesheet: ') + r.handles.join(', '); }
 		var list = r.files || r.handles;
 		if (list) { return list.join(', ') + (r.except_pages && r.except_pages.length ? ' (not on page IDs ' + r.except_pages.join(', ') + ')' : ''); }
 		return r.recipe || '';
@@ -100,6 +113,35 @@
 				break;
 			case 'video_poster_only':
 				rows.push(['What happens', ['Background videos ', mark('was', 'play by themselves'), '.'], ['Phones ', mark('now', 'show the poster image instead'), '.']]);
+				break;
+			case 'defer_script':
+				rows.push(['What happens', ['These scripts ', mark('was', 'hold up the page while they download and run'), '.'], ['They download alongside the page and ', mark('now', 'run once it has been read'), '.']]);
+				rows.push(['Scripts', list(r.handles), list(r.handles), true]);
+				break;
+			case 'unload_asset':
+				rows.push(['What happens', ['This file ', mark('was', 'loads on every page'), '.'], ['It ', mark('now', 'isn\'t loaded where the rule applies'), '.']]);
+				rows.push([r.kind === 'js' ? 'Script' : 'Stylesheet', list(r.handles), el('span', { class: 'absent' }, 'Not loaded'), true]);
+				break;
+			case 'preconnect':
+				rows.push(['What happens', ['The browser connects to these sites ', mark('was', 'only when it finds their files'), '.'], ['It ', mark('now', 'connects as the page starts'), ', so their files arrive sooner.']]);
+				rows.push(['Sites', el('span', { class: 'absent' }, 'Reached later'), list(r.origins), true]);
+				break;
+			case 'font_display':
+				rows.push(['What happens', ['Text ', mark('was', 'can stay invisible until its font arrives'), '.'], ['Text ', mark('now', 'shows at once in a fallback font'), ', then switches.']]);
+				break;
+			case 'cdn':
+				rows.push(['What happens', ['Files come ', mark('was', 'from your own server'), '.'], ['Files come ', mark('now', 'from the CDN'), ', near your visitors.']]);
+				rows.push(['From', location.origin, r.url || el('span', { class: 'absent' }, 'Chosen when you set it up'), true]);
+				break;
+			case 'minify_html':
+				rows.push(['What happens', ['The HTML ', mark('was', 'includes indentation and comments'), '.'], ['They ', mark('now', 'are removed'), '; line breaks stay.']]);
+				break;
+			case 'lazy_render':
+				rows.push(['What happens', ['The browser ', mark('was', 'lays out the whole page at once'), '.'], ['Content far down ', mark('now', 'is laid out as a visitor scrolls near it'), '.']]);
+				rows.push(['Sections', el('span', { class: 'absent' }, 'All laid out at once'), r.selector || list(null), true]);
+				break;
+			case 'speculation':
+				rows.push(['What happens', ['The next page starts loading ', mark('was', 'when a link is clicked'), '.'], ['It starts ', mark('now', r.eagerness === 'conservative' ? 'as a link is pressed' : 'when a visitor hovers over a link'), r.mode === 'prerender' ? ', fully prepared.' : '.']]);
 				break;
 			case 'recipe':
 				rows.push(['What happens', ['These files ', mark('was', 'load as WordPress or the plugin ships them'), '.'], [mark('now', r.what || 'Files for unused features are dropped.')]]);
@@ -214,7 +256,8 @@
 			list,
 			el('div', { class: 'ssc-rail-foot' }, [
 				el('button', { type: 'button', class: 'button', on: { click: function () { go('check'); } } }, 'Check a page'),
-				el('button', { type: 'button', class: 'button', on: { click: function () { go('share'); } } }, 'Import or share')
+				el('button', { type: 'button', class: 'button', on: { click: function () { go('share'); } } }, 'Import or share'),
+				el('button', { type: 'button', class: 'button', on: { click: function () { libFilter = 'all'; libSelected = '__create'; libPane = null; go('library'); } } }, '+ Create a rule')
 			])
 		]);
 	}
@@ -608,11 +651,12 @@
 	/* ---------- The library: every rule the plugin knows, and what each means for this site ---------- */
 
 	var lib = null, libLoading = false, libError = '', libFilter = null, libSelected = null, libPane = null;
-	var LIB_WORDS = { on: 'On', off: 'Off', suggested: 'Suggested', manual: 'Your files', not_needed: 'Not needed', other: 'Another plugin', unavailable: 'Not for this site', unchecked: 'Not checked' };
-	var LIB_TAGS = { on: 'on', off: 'off', suggested: 'suggested', manual: 'manual', not_needed: 'muted', other: 'muted', unavailable: 'muted', unchecked: 'muted' };
-	var LIB_ICONS = { 'Fonts and images': 'image', 'Stylesheets and scripts': 'code', 'Videos and embeds': 'play', 'Plugin clean-ups': 'puzzle' };
+	var LIB_WORDS = { on: 'On', off: 'Off', suggested: 'Suggested', manual: 'Your files', optional: 'Optional', not_needed: 'Not needed', other: 'Another plugin', unavailable: 'Not for this site', unchecked: 'Not checked' };
+	var LIB_TAGS = { on: 'on', off: 'off', suggested: 'suggested', manual: 'manual', optional: 'optional', not_needed: 'muted', other: 'muted', unavailable: 'muted', unchecked: 'muted' };
+	var LIB_ICONS = { 'Fonts and images': 'image', 'Stylesheets and scripts': 'code', 'Delivery and CDN': 'globe', 'Page and navigation': 'gauge', 'Videos and embeds': 'play', 'Clean-ups': 'puzzle' };
 	var FITS = ['on', 'off', 'suggested', 'manual'];
 	var STATES = { blocking: 'blocks first paint', during_load: 'runs while the page loads', deferred: 'deferred', delayed: 'waits for the visitor', conditional: 'some screens only' };
+	var HANDLE = /^[A-Za-z0-9_.-]{1,100}$/;
 
 	function loadLibrary() {
 		if (libLoading) { return; }
@@ -629,21 +673,27 @@
 
 	function fits(it) { return FITS.indexOf(it.status) >= 0; }
 
+	var LIB_FILTERS = {
+		fits: ['Fits this site', fits],
+		optional: ['Optional', function (it) { return it.status === 'optional'; }],
+		all: ['All', function () { return true; }]
+	};
+
 	function libShown() {
 		var all = lib.items;
 		if (!libFilter) { libFilter = all.some(fits) ? 'fits' : 'all'; }
-		var list = libFilter === 'fits' ? all.filter(fits) : all.slice();
+		var list = all.filter(LIB_FILTERS[libFilter][1]);
 		// Grouped in the library's own order, so the list and the pager agree.
 		return [].concat.apply([], lib.groups.map(function (g) { return list.filter(function (it) { return it.group === g; }); }));
 	}
 
-	function libSelect(key) { libSelected = key; libPane = null; paint(); }
+	function libSelect(key, paneName) { libSelected = key; libPane = paneName || null; paint(); }
 
 	function libRail(shown) {
-		var all = lib.items, n = all.filter(fits).length;
+		var all = lib.items;
 		var low = all.filter(function (it) { return it.status === 'suggested' && it.risk === 'low'; });
-		var chips = el('div', { class: 'ssc-chips', role: 'tablist' }, [['fits', 'Fits this site', n], ['all', 'All', all.length]].map(function (c) {
-			return el('button', { type: 'button', role: 'tab', 'aria-selected': String(libFilter === c[0]), class: libFilter === c[0] ? 'is-active' : '', on: { click: function () { libFilter = c[0]; paint(); } } }, [c[1], el('span', { class: 'n' }, c[2])]);
+		var chips = el('div', { class: 'ssc-chips', role: 'tablist' }, Object.keys(LIB_FILTERS).map(function (k) {
+			return el('button', { type: 'button', role: 'tab', 'aria-selected': String(libFilter === k), class: libFilter === k ? 'is-active' : '', on: { click: function () { libFilter = k; paint(); } } }, [LIB_FILTERS[k][0], el('span', { class: 'n' }, all.filter(LIB_FILTERS[k][1]).length)]);
 		}));
 		var list = el('div', { class: 'ssc-list' }), group = null;
 		shown.forEach(function (it) {
@@ -656,9 +706,17 @@
 				icon(LIB_ICONS[it.group] || 'gauge'), el('span', { class: 't', title: it.name }, it.name), el('span', { class: 'tags' }, el('span', { class: 'ssc-tag ' + LIB_TAGS[it.status] }, LIB_WORDS[it.status]))
 			]));
 		});
-		if (!shown.length) { list.appendChild(el('p', { class: 'ssc-none' }, 'Nothing fits yet. Check a page, or look through all of them.')); }
+		if (!shown.length) { list.appendChild(el('p', { class: 'ssc-none' }, 'Nothing here yet. Check a page, or look through all of them.')); }
+		if (libFilter === 'all') {
+			list.appendChild(el('div', { class: 'ssc-group-head' }, [el('span', {}, 'Not offered, and why'), el('span', {}, lib.not_offered.length + ' tricks')]));
+			lib.not_offered.forEach(function (n, i) {
+				var key = 'no:' + i;
+				list.appendChild(el('button', { type: 'button', class: 'ssc-item' + (key === libSelected ? ' is-selected' : ''), on: { click: function () { libSelect(key); } } }, [icon('info'), el('span', { class: 't' }, n.name), el('span', { class: 'tags' }, el('span', { class: 'ssc-tag muted' }, 'Not offered'))]));
+			});
+		}
 		var busy = ui.speedTry.isRunning() || trial;
 		return el('div', { class: 'ssc-rail' }, [
+			el('div', { class: 'toolbar', style: 'margin-top:0' }, el('button', { type: 'button', class: 'button' + (libSelected === '__create' ? ' button-primary' : ''), on: { click: function () { libSelect('__create'); } } }, '+ Create your own rule')),
 			chips,
 			// A basket only for low-risk fixes: tested together, a riskier one would hide which rule broke a page.
 			low.length > 1 ? el('div', { class: 'toolbar' }, el('button', { type: 'button', class: 'button button-primary', disabled: busy, on: { click: function () {
@@ -679,6 +737,7 @@
 			case 'off': return box('info', [el('b', {}, 'Saved, but off. '), names + '. Test it from Rules before turning it on.']);
 			case 'suggested': return box('info', [el('b', {}, 'Suggested for this site. '), 'Found on: ' + it.found_on.join(', ') + '. Nothing changes for visitors until you test it and turn it on.']);
 			case 'manual': return box('info', [el('b', {}, 'You can set this up. '), 'It isn\'t suggested by itself, but the pages checked have files it could work on. Pick them under "Set up", then test.']);
+			case 'optional': return box('info', [el('b', {}, 'Optional. '), it.note]);
 			case 'other': return box('warn', [el('b', {}, 'Done by another plugin. '), it.note]);
 			case 'unavailable': return box('', [el('b', {}, 'Not for this site. '), it.note]);
 			case 'unchecked': return box('info', [el('b', {}, 'Not known yet. '), 'Check a page to find out whether this fits your site.']);
@@ -706,66 +765,221 @@
 		return bits.join(' · ');
 	}
 
-	/* Targets are picked from what the page checks found, never typed, except an image path inside uploads. */
+	/*
+	 * Tries a rule made here. One limited to some pages is tested on checked pages it applies to; if none
+	 * fits, it stays saved, off, for when such a page has been checked.
+	 */
+	function tryCustom(rule, out) {
+		if (!rule.where) {
+			ui.speedTry.tryRules([rule], { label: rule.label, auto: false, pages: ui.speedCheck.pages() }).catch(function (e) { out.textContent = ''; out.appendChild(box('bad', e.message)); });
+			return;
+		}
+		api('speed/import', 'POST', { rules: [rule], from: 'library' }).then(function (d) {
+			setRules(d.rules);
+			return api('speed/test-pages', 'POST', { ids: d.ids, chosen: ui.speedCheck.chosen() }).then(function (t) {
+				if (!t.pages.length) {
+					selected = d.ids[0];
+					setView('rules');
+					render(box('warn', 'Saved, switched off: ' + rule.label + '. ' + t.reason));
+					return;
+				}
+				if (ui.onRulesAdded) { ui.onRulesAdded(d.ids); }
+				ui.speedTry.test({ ids: d.ids, created: d.created, label: rule.label, pages: t.pages, device: t.device });
+			});
+		}).catch(function (e) { out.textContent = ''; out.appendChild(box('bad', e.message)); });
+	}
+
+	/* What you choose for a rule: picked from what the page checks found, or typed, then checked here and again on the server. */
 	function setup(it) {
-		var chosen = {}, single = it.needs === 'image', warn = el('div', {}), out = el('div', {}), path = null;
-		var byKey = {};
-		it.picks.forEach(function (p) { byKey[p.handle || p.file] = p; });
-		function picked() { return Object.keys(chosen).filter(function (k) { return chosen[k]; }); }
-		var inputs = [];
-		var rows = it.picks.map(function (p) {
-			var k = p.handle || p.file;
-			var input = el('input', { type: single ? 'radio' : 'checkbox', name: 'ssc-pick-' + it.key, on: { change: function (e) {
-				if (single) { chosen = {}; if (path) { path.value = ''; } }
-				chosen[k] = e.target.checked;
-				refresh();
-			} } });
-			inputs.push(input);
-			return el('label', { class: 'ssc-opt' }, [input, el('span', {}, [
-				el('b', { style: 'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px' }, p.label),
-				el('span', { class: 'muted' }, pickMeta(p)),
-				p.caution ? el('span', { class: 'ssc-opt-note' }, p.caution) : null,
-				p.note ? el('span', { class: 'ssc-opt-note' }, p.note) : null
-			]), el('span', {})]);
-		});
-		if (single) {
+		var need = it.needs, warn = el('div', {}), out = el('div', {}), parts = [], read;
+		var run = el('button', { type: 'button', class: 'button button-primary', on: { click: start } }, 'Test and compare');
+		var listNeed = { fonts: 1, image: 1, styles: 1, scripts: 1, scripts_defer: 1, unload: 1, origins: 1 }[need];
+		var chosen = {}, inputs = [], typed = null, kindSel = null, pages = null, path = null;
+		var picks = it.picks;
+		function key(p) { return p.handle || p.file || p.origin; }
+		if (need === 'unload') {
+			kindSel = el('select', { 'aria-label': 'Kind of file', on: { change: function () { chosen = {}; drawPicks(); refresh(); } } }, [el('option', { value: 'css' }, 'Stylesheet'), el('option', { value: 'js' }, 'Script')]);
+			parts.push(el('p', {}, el('label', {}, ['Kind of file: ', kindSel])));
+		}
+		var pickHost = el('div', {});
+		function drawPicks() {
+			pickHost.textContent = '';
+			inputs = [];
+			var shown = pool();
+			if (!listNeed) { return; }
+			if (!shown.length) {
+				pickHost.appendChild(box('info', need === 'fonts' ? 'No font files from your uploads folder on the pages checked. Fonts from Google or the theme folder can\'t be preloaded by this rule.' : 'Nothing to pick on the pages checked. Type it below, or check another page first.'));
+				return;
+			}
+			pickHost.appendChild(el('div', { class: 'ssc-opts' }, shown.map(function (p) {
+				var k = key(p);
+				var input = el('input', { type: need === 'image' ? 'radio' : 'checkbox', name: 'ssc-pick-' + it.key, checked: !!chosen[k], on: { change: function (e) {
+					if (need === 'image') { chosen = {}; if (path) { path.value = ''; } }
+					chosen[k] = e.target.checked;
+					refresh();
+				} } });
+				inputs.push(input);
+				return el('label', { class: 'ssc-opt' }, [input, el('span', {}, [
+					el('b', { class: 'ssc-mono' }, p.label),
+					el('span', { class: 'muted' }, pickMeta(p)),
+					p.caution ? el('span', { class: 'ssc-opt-note' }, p.caution) : null,
+					p.note ? el('span', { class: 'ssc-opt-note' }, p.note) : null
+				]), el('span', {})]);
+			})));
+		}
+		var intro = {
+			fonts: 'Font files from your uploads folder that the pages checked use. You can also type a path inside uploads.',
+			image: 'Background images found at the top of the pages checked, or a path inside your uploads folder.',
+			styles: 'Stylesheets that block the first paint on the pages checked.',
+			scripts: 'Scripts on the pages checked.',
+			scripts_defer: 'Scripts that hold up the page on the pages checked.',
+			unload: 'Files on the pages checked. Choose where they aren\'t needed below.',
+			origins: 'Other sites the pages checked load files from.',
+			cdn: 'Your CDN\'s address. It must copy this site\'s files from ' + location.origin + ' (a "pull zone").',
+			selector: 'Which sections to lazy-render, as a CSS selector.',
+			speculation: 'When to start, and how much to load.'
+		}[need];
+		parts.unshift(el('p', { class: 'muted', style: 'margin-top:0' }, intro));
+		parts.push(pickHost);
+		drawPicks();
+		if (need === 'image') {
 			path = el('input', { type: 'text', class: 'regular-text', placeholder: '2026/05/hero.webp', 'aria-label': 'Image path inside uploads', on: { input: function () {
 				chosen = {};
 				inputs.forEach(function (i) { i.checked = false; });
 				refresh();
 			} } });
+			parts.push(el('p', {}, el('label', {}, ['Or a path inside uploads: ', path])));
 		}
-		var run = el('button', { type: 'button', class: 'button button-primary', disabled: true, on: { click: start } }, 'Test and compare');
+		if ({ fonts: 1, styles: 1, scripts: 1, scripts_defer: 1, unload: 1, origins: 1 }[need]) {
+			typed = el('textarea', { class: 'rules-json', rows: 2, placeholder: need === 'origins' ? 'https://fonts.gstatic.com' : need === 'fonts' ? '2026/05/font.woff2' : 'handle-name', on: { input: refresh } });
+			parts.push(el('p', {}, [el('b', {}, need === 'origins' ? 'Or type sites' : need === 'fonts' ? 'Or type font paths' : 'Or type names'), el('span', { class: 'muted' }, need === 'origins' ? ' One per line.' : need === 'fonts' ? ' Inside uploads, one per line.' : ' The WordPress handle, one per line. Names not seen on the pages checked may be loaded elsewhere, or spelled wrong.')]));
+			parts.push(typed);
+		}
+		if (need === 'unload') {
+			pages = el('textarea', { class: 'rules-json', rows: 2, placeholder: '/contact/\n/blog/*', on: { input: refresh } });
+			parts.push(el('p', {}, [el('b', {}, 'Where it isn\'t needed'), el('span', { class: 'muted' }, ' Addresses, one per line; * matches anything. Leave empty for every page. You can also choose page types later under "Where it applies".')]));
+			parts.push(pages);
+		}
+		var cdnUrl = null, cdnTypes = {};
+		if (need === 'cdn') {
+			cdnUrl = el('input', { type: 'text', class: 'regular-text', placeholder: 'https://cdn.example.com', 'aria-label': 'CDN address', on: { input: refresh } });
+			parts.push(el('p', {}, el('label', {}, ['CDN address: ', cdnUrl])));
+			parts.push(el('div', { class: 'ssc-opts' }, [['css', 'Stylesheets', true], ['js', 'Scripts', true], ['images', 'Images', true], ['fonts', 'Fonts', false]].map(function (t) {
+				cdnTypes[t[0]] = t[2];
+				return el('label', { class: 'ssc-opt' }, [el('input', { type: 'checkbox', checked: t[2], on: { change: function (e) { cdnTypes[t[0]] = e.target.checked; refresh(); } } }), el('span', {}, [el('b', {}, t[1]), t[0] === 'fonts' ? el('span', { class: 'ssc-opt-note' }, 'Only if your CDN allows other sites to use its files (CORS headers). Otherwise fonts fail to load.') : null]), el('span', {})]);
+			})));
+		}
+		var selector = null, height = null;
+		if (need === 'selector') {
+			selector = el('input', { type: 'text', class: 'regular-text ssc-mono', value: '#brx-content > .brxe-section:nth-of-type(n+3)', 'aria-label': 'CSS selector', on: { input: refresh } });
+			height = el('input', { type: 'number', min: 100, max: 3000, value: 800, style: 'width:90px', 'aria-label': 'Estimated height in pixels', on: { input: refresh } });
+			parts.push(el('div', { class: 'toolbar' }, [['#brx-content > .brxe-section:nth-of-type(n+3)', 'Bricks: sections after the second'], ['main > section:nth-of-type(n+3)', 'Any theme: sections after the second']].map(function (pr) {
+				return el('button', { type: 'button', class: 'button', on: { click: function () { selector.value = pr[0]; refresh(); } } }, pr[1]);
+			})));
+			parts.push(el('p', {}, el('label', {}, ['Selector: ', selector])));
+			parts.push(el('p', {}, el('label', {}, ['Estimated section height: ', height, ' px']), el('span', { class: 'muted' }, ' A placeholder until a section is first drawn.')));
+		}
+		var mode = 'prefetch', eager = 'moderate';
+		if (need === 'speculation') {
+			function radios(name, opts, current, set) {
+				return el('div', { class: 'ssc-choices' }, opts.map(function (o) {
+					var r = el('input', { type: 'radio', name: 'ssc-' + name, value: o[0], checked: current === o[0], on: { change: function () { set(o[0]); } } });
+					return el('label', { class: 'ssc-choice' }, [r, el('span', {}, [el('b', {}, o[1]), el('span', { class: 'muted' }, o[2])])]);
+				}));
+			}
+			parts.push(el('p', {}, el('b', {}, 'When to start')));
+			parts.push(radios('eager', [['moderate', 'On hover', 'When the pointer rests on a link, or a finger touches it.'], ['conservative', 'On press', 'When a link is pressed, a moment before the click finishes.']], eager, function (v) { eager = v; }));
+			parts.push(el('p', {}, el('b', {}, 'How much to load')));
+			parts.push(radios('mode', [['prefetch', 'Download the page', 'Safer: scripts only run when the page is opened.'], ['prerender', 'Fully prepare it', 'Opens instantly, but runs its scripts early, so analytics may count visits that never happen.']], mode, function (v) { mode = v; }));
+		}
+		function picked() { return Object.keys(chosen).filter(function (k) { return chosen[k]; }); }
+		function targets() {
+			return picked().concat(typed ? lines(typed.value) : []).filter(function (x, i, a) { return a.indexOf(x) === i; });
+		}
+		/* What the checks found of the kind being chosen. */
+		function pool() { return kindSel ? picks.filter(function (p) { return p.kind === kindSel.value; }) : picks; }
+		function invalid(list) {
+			return list.filter(function (x) {
+				if (need === 'origins') { return !/^https?:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(x); }
+				if (need === 'fonts') { return !/^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*\.woff2?$/.test(x); }
+				return !HANDLE.test(x);
+			});
+		}
 		function refresh() {
-			var keys = picked();
-			run.disabled = !keys.length && !(path && path.value.trim());
+			var t = listNeed ? targets() : [];
+			var ok = true;
 			warn.textContent = '';
-			if (it.needs === 'fonts' && keys.length > 2) { warn.appendChild(box('warn', 'More than two fonts often delays the first paint instead of speeding it up. Pick the ones used at the top of the page.')); }
-			if (keys.some(function (k) { return byKey[k] && byKey[k].caution; })) { warn.appendChild(box('warn', 'You picked something marked with a caution. The test still runs, but compare both versions carefully before turning it on.')); }
+			if (listNeed && need !== 'image') {
+				var bad = invalid(t);
+				if (bad.length) { ok = false; warn.appendChild(box('bad', 'Not valid: ' + bad.join(', ') + (need === 'origins' ? '. Use an address such as https://fonts.gstatic.com.' : need === 'fonts' ? '. Use a .woff2 path inside uploads.' : '. Use the handle, such as contact-form-7.'))); }
+				var seen = pool().map(key);
+				var unseen = t.filter(function (x) { return seen.indexOf(x) < 0 && bad.indexOf(x) < 0; });
+				if (unseen.length) { warn.appendChild(box('warn', 'Not seen' + (kindSel ? ' as a ' + (kindSel.value === 'js' ? 'script' : 'stylesheet') : '') + ' on the pages checked: ' + unseen.join(', ') + '. Check a page that loads it, so the test can show the difference.')); }
+				if (!t.length) { ok = false; }
+			}
+			if (need === 'image') { ok = !!(picked().length || (path && path.value.trim())); }
+			if (need === 'fonts' && t.length > 2) { warn.appendChild(box('warn', 'More than two fonts often delays the first paint instead of speeding it up. Pick the ones used at the top of the page.')); }
+			if (picked().some(function (k) { var p = pool().filter(function (x) { return key(x) === k; })[0]; return p && p.caution; })) { warn.appendChild(box('warn', 'You picked something marked with a caution. The test still runs, but compare both versions carefully before turning it on.')); }
+			if (need === 'cdn') { ok = /^https?:\/\/[a-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._-]+)*\/?$/i.test(cdnUrl.value.trim()) && Object.keys(cdnTypes).some(function (k) { return cdnTypes[k]; }); }
+			if (need === 'selector') { ok = selector.value.trim() !== '' && !/[{};<@\\]/.test(selector.value); if (!ok && selector.value.trim()) { warn.appendChild(box('bad', 'A selector can\'t contain { } ; < @ or \\.')); } }
+			run.disabled = !ok || ui.speedTry.isRunning() || trial;
 		}
+		read = function () {
+			var t = targets();
+			switch (need) {
+				case 'fonts': return { type: 'preload_font', label: 'Preload fonts: ' + t.map(function (f) { return f.split('/').pop(); }).join(', '), files: t };
+				case 'image': var file = picked()[0] || path.value.trim(); return { type: 'preload_image', label: 'Preload main image: ' + file.split('/').pop(), file: file };
+				case 'styles': return { type: 'defer_style', label: 'Defer ' + t.join(', '), handles: t };
+				case 'scripts': return { type: 'delay_script', label: 'Delay ' + t.join(', '), handles: t };
+				case 'scripts_defer': return { type: 'defer_script', label: 'Defer scripts: ' + t.join(', '), handles: t };
+				case 'unload':
+					var where = lines(pages.value);
+					var rule = { type: 'unload_asset', kind: kindSel.value, label: 'Don\'t load ' + t.join(', ') + (where.length ? ' on ' + where.join(', ') : ''), handles: t };
+					if (where.length) { rule.where = { types: [], include: where, exclude: [], device: 'all', visitor: 'all' }; }
+					return rule;
+				case 'origins': return { type: 'preconnect', label: 'Connect early to ' + t.map(function (o) { return o.replace(/^https?:\/\//, '').replace(/\/$/, ''); }).join(', '), origins: t.map(function (o) { return o.replace(/\/$/, ''); }) };
+				case 'cdn': return { type: 'cdn', label: 'Serve files from ' + cdnUrl.value.trim().replace(/^https?:\/\//, '').replace(/\/$/, ''), url: cdnUrl.value.trim(), types: Object.keys(cdnTypes).filter(function (k) { return cdnTypes[k]; }) };
+				case 'selector': return { type: 'lazy_render', label: 'Lazy-render ' + selector.value.trim(), selector: selector.value.trim(), height: +height.value || 800 };
+				default: return { type: 'speculation', label: 'Load the next page early (' + (eager === 'conservative' ? 'on press' : 'on hover') + (mode === 'prerender' ? ', prepared' : '') + ')', mode: mode, eagerness: eager };
+			}
+		};
 		function start() {
-			var keys = picked(), rule;
-			if (it.needs === 'fonts') { rule = { type: 'preload_font', label: 'Preload fonts: ' + keys.map(function (k) { return byKey[k].label; }).join(', '), files: keys }; }
-			else if (it.needs === 'image') { var file = keys[0] || path.value.trim(); rule = { type: 'preload_image', label: 'Preload main image: ' + file.split('/').pop(), file: file }; }
-			else if (it.needs === 'styles') { rule = { type: 'defer_style', label: 'Defer ' + keys.join(', '), handles: keys }; }
-			else { rule = { type: 'delay_script', label: 'Delay ' + keys.join(', '), handles: keys }; }
 			out.textContent = '';
-			ui.speedTry.tryRules([rule], { label: rule.label, auto: false, pages: ui.speedCheck.pages() }).catch(function (e) { out.appendChild(box('bad', e.message)); });
+			tryCustom(read(), out);
 		}
-		var intro = { fonts: 'Font files from your uploads folder that the pages checked use.', image: 'Background images found at the top of the pages checked, or a path inside your uploads folder.', styles: 'Stylesheets that block the first paint on the pages checked.', scripts: 'Scripts on the pages checked.' }[it.needs];
-		return el('div', {}, [
-			el('p', { class: 'muted', style: 'margin-top:0' }, intro),
-			rows.length ? el('div', { class: 'ssc-opts' }, rows) : box('info', it.needs === 'fonts' ? 'No font files from your uploads folder on the pages checked. Fonts from Google or the theme folder can\'t be preloaded by this rule.' : 'Nothing to pick on the pages checked. Check another page first.'),
-			path ? el('p', {}, el('label', {}, ['Or a path inside uploads: ', path])) : null,
-			warn,
-			out,
-			el('div', { class: 'toolbar' }, [run, el('span', { class: 'muted' }, 'Added switched off, then tested on real pages. You decide after seeing both versions.')])
+		refresh();
+		return el('div', {}, parts.concat([warn, out, el('div', { class: 'toolbar' }, [run, el('span', { class: 'muted' }, 'Saved switched off, then tested on real pages. You decide after seeing both versions.')])]));
+	}
+
+	/* A blank start: every rule that takes your own choices, to set up from scratch. */
+	function createView() {
+		var custom = lib.items.filter(function (it) { return it.needs; });
+		return el('div', { class: 'ssc-detail' }, [
+			el('div', { class: 'ssc-crumb' }, 'Library / Your own rule'),
+			el('div', { class: 'ssc-title-row' }, el('h2', {}, 'Create your own rule')),
+			el('p', {}, 'Choose what the rule should do. You then pick files from your page checks or type them in, and the rule is tested on real pages before anyone sees it.'),
+			box('info', 'Rules are made from these building blocks, never from code you paste in. That keeps every rule checkable, testable and easy to undo.'),
+			el('div', { class: 'ssc-make' }, custom.map(function (it) {
+				return el('button', { type: 'button', class: 'ssc-make-card', on: { click: function () { libFilter = 'all'; libSelect(it.key, 'setup'); } } }, [
+					icon(LIB_ICONS[it.group] || 'gauge'),
+					el('span', {}, [el('b', {}, it.name), el('span', { class: 'muted' }, it.what)])
+				]);
+			}))
+		]);
+	}
+
+	function notOffered(n, shown, i) {
+		return el('div', { class: 'ssc-detail' }, [
+			el('div', { class: 'ssc-crumb' }, 'Library / Not offered'),
+			el('div', { class: 'ssc-title-row' }, el('h2', {}, n.name)),
+			box('', [el('b', {}, 'Not offered, on purpose. '), 'Many speed plugins have this switch. Here is why this one doesn\'t.']),
+			el('p', {}, n.why)
 		]);
 	}
 
 	function libDetail(it, shown, i) {
 		var busy = ui.speedTry.isRunning() || trial;
-		var canSet = it.needs && (it.status === 'manual' || (it.status === 'not_needed' && it.needs === 'image') || (it.status === 'suggested' && it.picks.length));
+		var canSet = !!it.needs && it.status !== 'unavailable';
 		var panesList = [['learn', 'Learn'], ['compare', 'Without / With']].concat(canSet ? [['setup', 'Set up']] : []);
 		if (!libPane || !panesList.some(function (p) { return p[0] === libPane; })) { libPane = it.status === 'manual' ? 'setup' : 'learn'; }
 		// The card's own description goes along, so the comparison says what this rule does.
@@ -778,7 +992,15 @@
 		if (it.status === 'on' || it.status === 'off') {
 			actions.push(el('button', { type: 'button', class: 'button button-primary', on: { click: function () { selected = it.rules[0].id; filter = 'all'; query = ''; pane = 'overview'; go('rules'); } } }, 'Open in Rules'));
 		}
-		if (it.template && (it.status === 'not_needed' || it.status === 'unchecked')) {
+		if (it.template && it.status === 'optional') {
+			actions.push(el('button', { type: 'button', class: 'button button-primary', disabled: busy, on: { click: function () {
+				ui.speedTry.tryRules([it.template], { label: it.name, auto: false, pages: ui.speedCheck.pages() }).catch(fail);
+			} } }, 'Test and compare'));
+		}
+		if (!it.template && it.needs && it.status === 'optional' && libPane !== 'setup') {
+			actions.push(el('button', { type: 'button', class: 'button button-primary', on: { click: function () { libPane = 'setup'; paint(); } } }, 'Set it up'));
+		}
+		if (it.template && (it.status === 'not_needed' || it.status === 'unchecked' || it.status === 'optional')) {
 			actions.push(el('button', { type: 'button', class: 'button', disabled: busy, on: { click: function () {
 				api('speed/import', 'POST', { rules: [it.template], from: 'library' }).then(function (d) {
 					setRules(d.rules);
@@ -811,11 +1033,19 @@
 			return libError ? box('bad', [libError + ' ', el('button', { type: 'button', class: 'button', on: { click: function () { libError = ''; loadLibrary(); } } }, 'Try again')]) : el('p', { class: 'ssc-loading' }, 'Loading the library…');
 		}
 		var shown = libShown(), keys = shown.map(function (it) { return it.key; });
-		if (keys.indexOf(libSelected) < 0) { libSelected = keys[0] || null; libPane = null; }
-		var i = keys.indexOf(libSelected);
+		var right;
+		if (libSelected === '__create') {
+			right = createView();
+		} else if (/^no:\d+$/.test(libSelected || '') && libFilter === 'all') {
+			right = notOffered(lib.not_offered[+libSelected.slice(3)]);
+		} else {
+			if (keys.indexOf(libSelected) < 0) { libSelected = keys[0] || null; libPane = null; }
+			var i = keys.indexOf(libSelected);
+			right = i < 0 ? el('div', { class: 'ssc-detail' }, el('p', { class: 'muted' }, 'Nothing to show for this filter.')) : libDetail(shown[i], shown, i);
+		}
 		return el('div', {}, [
 			el('p', { class: 'muted', style: 'margin:0 0 12px' }, 'Every speed rule this plugin knows, what it does, and whether your site needs it. A rule that fits is suggested and tested before it goes live. Nothing here turns on by itself.'),
-			el('div', { class: 'ssc-work' }, [libRail(shown), i < 0 ? el('div', { class: 'ssc-detail' }, el('p', { class: 'muted' }, 'Nothing to show for this filter.')) : libDetail(shown[i], shown, i)])
+			el('div', { class: 'ssc-work' }, [libRail(shown), right])
 		]);
 	}
 
@@ -836,7 +1066,7 @@
 		var n = rules ? rules.length : 0, s = ui.speedCheck.fixes().length;
 		var list = [
 			['rules', 'list', 'Rules', n || s ? el('span', { class: 'n' }, n && s ? n + ' · ' + s + ' suggested' : s ? s + ' suggested' : n) : null],
-			['library', 'book', 'Library', lib ? el('span', { class: 'n' }, lib.items.filter(fits).length + ' of ' + lib.items.length + ' fit') : null],
+			['library', 'book', 'Library', lib ? el('span', { class: 'n' }, lib.items.filter(fits).length + ' fit') : null],
 			['check', 'gauge', 'Check a page', null],
 			['share', 'share', 'Import or share', null],
 			['history', 'clock', 'History', null]

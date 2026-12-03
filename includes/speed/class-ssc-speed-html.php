@@ -9,7 +9,10 @@ defined( 'ABSPATH' ) || exit;
 
 final class SSC_Speed_Html {
 
-	const TYPES = array( 'lazy_iframes', 'video_facade', 'video_preload', 'video_poster_only' );
+	const TYPES = array( 'lazy_iframes', 'video_facade', 'video_preload', 'video_poster_only', 'font_display', 'cdn', 'minify_html' );
+
+	/** File types a CDN rule moves, by the extensions they cover. */
+	const CDN_EXT = array( 'css' => 'css', 'js' => 'js|mjs', 'images' => 'png|jpe?g|gif|webp|avif|svg|ico', 'fonts' => 'woff2?|ttf|otf|eot' );
 
 	const VIMEO_CACHE = 'ssc_vimeo_thumb_';
 
@@ -44,7 +47,7 @@ final class SSC_Speed_Html {
 		$kept = array();
 		// Markup inside these is text, not page content, so it is set aside and put back unchanged.
 		$html = (string) preg_replace_callback(
-			'~<(script|noscript|textarea|template|style)\b[^>]*>.*?</\1>|<!--.*?-->~is',
+			'~<(script|noscript|textarea|template|style|pre)\b[^>]*>.*?</\1>|<!--.*?-->~is',
 			static function ( $m ) use ( &$kept ) {
 				$kept[] = $m[0];
 				return "\x1aSSC" . ( count( $kept ) - 1 ) . "\x1a";
@@ -68,6 +71,34 @@ final class SSC_Speed_Html {
 		if ( self::rule( 'video_preload' ) ) {
 			$html = (string) preg_replace_callback( '~<video\b[^>]*>~i', array( __CLASS__, 'preload' ), $html );
 		}
+		$cdn  = self::rule( 'cdn' );
+		$swap = (bool) self::rule( 'font_display' );
+		$min  = (bool) self::rule( 'minify_html' );
+		if ( $cdn ) {
+			$html = self::cdn( $html, $cdn );
+		}
+		// Set-aside parts are changed only where it is safe: styles' fonts and addresses, a script's src, comments.
+		foreach ( $kept as $i => $part ) {
+			if ( 0 === stripos( $part, '<style' ) ) {
+				$part = $swap ? self::swap( $part ) : $part;
+				$part = $cdn ? self::cdn( $part, $cdn ) : $part;
+			} elseif ( $cdn && 0 === stripos( $part, '<script' ) ) {
+				$part = (string) preg_replace_callback(
+					'~^<script\b[^>]*>~i',
+					static function ( $m ) use ( $cdn ) {
+						return self::cdn( $m[0], $cdn );
+					},
+					$part
+				);
+			} elseif ( $min && 0 === strpos( $part, '<!--' ) && ! preg_match( '~^<!--\s*(\[if|<!\[endif|/?noindex|esi|lscache|litespeed)~i', $part ) ) {
+				$part = '';
+			}
+			$kept[ $i ] = $part;
+		}
+		if ( $min ) {
+			$html = self::minify( $html );
+		}
+		// Added after minifying, so the preview's own script is never squeezed.
 		if ( self::$facade_used ) {
 			$html = (string) preg_replace( '~</body>~i', self::facade_assets() . '</body>', $html, 1 );
 		}
@@ -115,6 +146,52 @@ final class SSC_Speed_Html {
 			return array( 'provider' => 'maps', 'id' => '', 'src' => $src );
 		}
 		return null;
+	}
+
+	/**
+	 * Moves this site's theme, plugin, core and media file addresses to the CDN, keeping the path, so a pull
+	 * CDN finds the same file. Only the chosen file types move. Addresses inside scripts stay as they are.
+	 */
+	public static function cdn( $html, array $rule ) {
+		$ext = implode( '|', array_intersect_key( self::CDN_EXT, array_flip( $rule['types'] ) ) );
+		if ( '' === $ext ) {
+			return $html;
+		}
+		foreach ( array_unique( array( untrailingslashit( content_url() ), untrailingslashit( includes_url() ) ) ) as $base ) {
+			$p = wp_parse_url( $base );
+			if ( empty( $p['host'] ) ) {
+				continue;
+			}
+			$path = $p['path'] ?? '';
+			$html = (string) preg_replace_callback(
+				'~(?:https?:)?//' . preg_quote( $p['host'] . ( isset( $p['port'] ) ? ':' . $p['port'] : '' ) . $path, '~' ) . '(/[^"\'\s<>()\\\\]+?\.(?:' . $ext . '))(?=[?#"\'\s<>(),\\\\]|$)~i',
+				static function ( $m ) use ( $rule, $path ) {
+					return $rule['url'] . $path . $m[1];
+				},
+				$html
+			);
+		}
+		return $html;
+	}
+
+	/** Adds font-display: swap to fonts declared in the page itself. A theme's stylesheet files keep their own setting. */
+	public static function swap( $style ) {
+		return (string) preg_replace_callback(
+			'~@font-face\s*\{([^}]*)\}~i',
+			static function ( $m ) {
+				return false !== stripos( $m[1], 'font-display' ) ? $m[0] : '@font-face{' . rtrim( $m[1], " ;\n\r\t" ) . ';font-display:swap}';
+			},
+			$style
+		);
+	}
+
+	/**
+	 * Removes indentation and blank lines but keeps every line break, so text a theme styles to keep its
+	 * line breaks looks the same. Pre, textarea, scripts and styles were set aside and are untouched.
+	 */
+	public static function minify( $html ) {
+		$html = (string) preg_replace( '~[ \t]*\n[ \t\n\r]*~', "\n", $html );
+		return (string) preg_replace( '~[ \t]{2,}(?=<)~', ' ', $html );
 	}
 
 	private static function rule( $type ) {

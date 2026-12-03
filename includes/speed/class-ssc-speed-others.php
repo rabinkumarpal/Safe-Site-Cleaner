@@ -19,6 +19,10 @@ final class SSC_Speed_Others {
 		'lazy_iframes' => 'lazy-loads embedded frames',
 		'youtube_facade' => 'replaces YouTube embeds with a preview image',
 		'guest'       => 'uses Guest Mode, which applies its strongest settings for first-time visitors',
+		'minify_html' => 'minifies HTML',
+		'cdn'         => 'serves files from a CDN',
+		'font_display' => 'shows text while fonts load',
+		'preconnect'  => 'connects early to other sites',
 	);
 
 	/**
@@ -57,6 +61,18 @@ final class SSC_Speed_Others {
 			if ( $conf( 'media-iframe_lazy' ) ) {
 				$jobs[] = 'lazy_iframes';
 			}
+			if ( $conf( 'optm-html_min' ) ) {
+				$jobs[] = 'minify_html';
+			}
+			if ( $conf( 'cdn' ) ) {
+				$jobs[] = 'cdn';
+			}
+			if ( $conf( 'optm-css_font_display' ) ) {
+				$jobs[] = 'font_display';
+			}
+			if ( array_filter( (array) $conf( 'optm-dns_preconnect' ) ) ) {
+				$jobs[] = 'preconnect';
+			}
 			// LiteSpeed's own code lazy-loads images and frames for guests whenever Guest Mode is on.
 			if ( $conf( 'guest_optm' ) ) {
 				$jobs = array_merge( $jobs, array( 'guest', 'lazy_images', 'lazy_iframes' ) );
@@ -71,6 +87,12 @@ final class SSC_Speed_Others {
 			$jobs = array();
 			if ( get_rocket_option( 'delay_js', 0 ) || self::page_shows_delay( 'WP Rocket', $rows ) ) {
 				$jobs[] = 'delay_js';
+			}
+			if ( get_rocket_option( 'defer_all_js', 0 ) ) {
+				$jobs[] = 'defer_js';
+			}
+			if ( get_rocket_option( 'cdn', 0 ) ) {
+				$jobs[] = 'cdn';
 			}
 			// WP Rocket switches its YouTube preview off whenever iframe lazy-load is off.
 			if ( get_rocket_option( 'lazyload_iframes', 0 ) ) {
@@ -132,7 +154,17 @@ final class SSC_Speed_Others {
 
 	/** The job another plugin may already do for a rule, or ''. */
 	public static function job_for( array $rule ) {
-		$map = array( 'defer_style' => 'defer_css', 'delay_script' => 'delay_js', 'eager_first_image' => 'lazy_images', 'lazy_iframes' => 'lazy_iframes' );
+		$map = array(
+			'defer_style'       => 'defer_css',
+			'delay_script'      => 'delay_js',
+			'defer_script'      => 'defer_js',
+			'eager_first_image' => 'lazy_images',
+			'lazy_iframes'      => 'lazy_iframes',
+			'minify_html'       => 'minify_html',
+			'cdn'               => 'cdn',
+			'font_display'      => 'font_display',
+			'preconnect'        => 'preconnect',
+		);
 		if ( 'video_facade' === $rule['type'] ) {
 			return in_array( 'youtube', $rule['providers'] ?? array(), true ) ? 'youtube_facade' : '';
 		}
