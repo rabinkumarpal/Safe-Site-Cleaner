@@ -111,6 +111,16 @@ final class SSC_Speed_Suggest {
 		if ( ! empty( $videos['background'] ) && ! $covered['video_poster_only'] ) {
 			$offer( self::fix( 'Show the poster instead of ' . $videos['background'] . ' background video(s) on phones', 'Background videos are heavy on mobile data. Phones get the still image instead, and desktops keep the video. This needs a page cache that keeps separate copies for phones.', array( 'type' => 'video_poster_only', 'label' => 'Poster only for background videos on phones', 'where' => array( 'device' => 'phone' ) ) ) );
 		}
+		$dupes = (array) ( $hints['duplicates'] ?? array() );
+		if ( $dupes && ! $covered['dedupe_files'] ) {
+			$names = implode( ', ', array_map( static function ( $u ) { return basename( (string) strtok( $u, '?#' ) ); }, $dupes ) );
+			$offer( self::fix( 'Load ' . count( $dupes ) . ' duplicate file' . ( 1 === count( $dupes ) ? '' : 's' ) . ' only once', 'The page asks for ' . $names . ' more than once, so visitors download and run ' . ( 1 === count( $dupes ) ? 'it' : 'them' ) . ' again for nothing. Usually a theme setting and a plugin both add the same file.', array( 'type' => 'dedupe_files', 'label' => 'Load duplicate files only once' ) ) );
+		}
+		$seen_trackers = (array) ( $hints['trackers'] ?? array() );
+		if ( $seen_trackers && ! $covered['delay_tracking'] ) {
+			$names = implode( ', ', SSC_Speed_Trackers::names( $seen_trackers ) );
+			$offer( self::fix( 'Load analytics and tracking on first interaction', $names . ' load and run while the page is still loading, though visitors never see them. Held back until the first scroll, tap or key press, they no longer slow the page. Visitors who leave without touching the page are then not counted, so compare before turning it on.', array( 'type' => 'delay_tracking', 'label' => 'Delay ' . $names, 'trackers' => $seen_trackers ) ) );
+		}
 		$block = array_intersect( SSC_Speed_Recipes::BLOCK_STYLES, $handles );
 		if ( $block && ! in_array( 'block_css', $covered['recipes'], true ) ) {
 			$offer( self::recipe( 'Drop the block editor stylesheets on pages without blocks', 'block_css' ) );
@@ -170,8 +180,14 @@ final class SSC_Speed_Suggest {
 	}
 
 	private static function advice( array $scan ) {
-		$t   = $scan['totals'] ?? array();
-		$out = array();
+		$t     = $scan['totals'] ?? array();
+		$out   = array();
+		$cache = $scan['hints']['cache'] ?? null;
+		if ( $cache && 'blocked' === $cache['state'] ) {
+			$out[] = array( 'level' => 'advice', 'title' => 'This page tells caches not to keep a copy', 'why' => 'Its response says "' . $cache['control'] . '", so no cache plugin or CDN may store it, and WordPress builds every visit from scratch. A plugin usually sends this when it starts a session or treats the page as personal, such as a form, cart or membership plugin. Find which one, or set your cache plugin to cache this page anyway. A page cache is often the biggest speed gain there is.' );
+		} elseif ( $cache && 'none' === $cache['state'] ) {
+			$out[] = array( 'level' => 'advice', 'title' => 'No page cache found', 'why' => 'WordPress builds this page from scratch for every visitor' . ( $cache['layer'] ? ', and ' . $cache['layer'] . ' only passes it through' : '' ) . '. A page cache serves a ready copy instead, often the biggest speed gain there is. ' . ( $cache['litespeed'] ? 'This server runs LiteSpeed, so the free LiteSpeed Cache plugin is the natural choice.' : 'Your host\'s own cache, LiteSpeed Cache on LiteSpeed servers, or WP Super Cache are good choices.' ) );
+		}
 		$top = $scan['owners'][0] ?? null;
 		if ( ( $t['response_ms'] ?? 0 ) > 1000 ) {
 			$out[] = array( 'level' => 'advice', 'title' => 'The server is slow to respond', 'why' => 'It took ' . round( $t['response_ms'] / 1000, 1 ) . ' seconds without a page cache. A cache plugin or better hosting helps here more than any file change.' );
@@ -190,7 +206,7 @@ final class SSC_Speed_Suggest {
 
 	/** What enabled rules already handle. */
 	private static function covered() {
-		$c = array( 'preload_image' => false, 'eager_first_image' => false, 'recipes' => array(), 'preload_font' => false, 'handles' => array(), 'lazy_iframes' => false, 'video_facade' => false, 'video_preload' => false, 'video_poster_only' => false, 'font_display' => false, 'preconnect' => false );
+		$c = array( 'preload_image' => false, 'eager_first_image' => false, 'recipes' => array(), 'preload_font' => false, 'handles' => array(), 'lazy_iframes' => false, 'video_facade' => false, 'video_preload' => false, 'video_poster_only' => false, 'font_display' => false, 'preconnect' => false, 'dedupe_files' => false, 'delay_tracking' => false );
 		foreach ( SSC_Speed_Rules::enabled() as $r ) {
 			if ( isset( $c[ $r['type'] ] ) ) {
 				$c[ $r['type'] ] = true;

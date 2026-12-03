@@ -142,6 +142,66 @@ final class SSC_Speed_Others {
 		return false;
 	}
 
+	/** The page cache plugin that is on, or ''. */
+	public static function cache_plugin() {
+		if ( defined( 'LSCWP_V' ) && apply_filters( 'litespeed_conf', 'cache' ) ) {
+			return 'LiteSpeed Cache';
+		}
+		$known = array(
+			'WP_ROCKET_VERSION'   => 'WP Rocket',
+			'WPCACHEHOME'         => 'WP Super Cache',
+			'W3TC'                => 'W3 Total Cache',
+			'WPFC_MAIN_PATH'      => 'WP Fastest Cache',
+			'CE_VERSION'          => 'Cache Enabler',
+			'BREEZE_VERSION'      => 'Breeze',
+			'SWIFT_PERFORMANCE_VER' => 'Swift Performance',
+		);
+		foreach ( $known as $constant => $name ) {
+			if ( defined( $constant ) ) {
+				return $name;
+			}
+		}
+		if ( class_exists( 'SiteGround_Optimizer\\Loader\\Loader' ) ) {
+			return 'SiteGround Speed Optimizer';
+		}
+		// Any other page cache plugs in through this drop-in.
+		return defined( 'WP_CACHE' ) && WP_CACHE && is_file( WP_CONTENT_DIR . '/advanced-cache.php' ) ? 'a page cache (advanced-cache.php)' : '';
+	}
+
+	/**
+	 * Whether a page can be served from a cache, from the headers of a visitor's request.
+	 *
+	 * @return array state: "blocked" when the page tells caches not to keep it, "none" when nothing caches
+	 *               it, "ok" otherwise; plugin and layer name what does; litespeed says the server is LiteSpeed.
+	 */
+	public static function page_cache( array $headers ) {
+		$h      = array_change_key_case( $headers, CASE_LOWER );
+		$cc     = strtolower( $h['cache-control'] ?? '' );
+		$plugin = self::cache_plugin();
+		$layer  = '';
+		foreach ( array( 'x-litespeed-cache' => 'LiteSpeed', 'x-lsadc-cache' => 'LiteSpeed', 'cf-cache-status' => 'Cloudflare', 'x-hcdn-cache-status' => 'Hostinger CDN', 'x-sucuri-cache' => 'Sucuri', 'x-kinsta-cache' => 'Kinsta', 'x-proxy-cache' => 'the server', 'x-cache' => 'a proxy cache' ) as $name => $label ) {
+			if ( isset( $h[ $name ] ) && '' === $layer ) {
+				$layer = $label;
+			}
+		}
+		// A CDN that only passes pages through doesn't cache them.
+		$passes = (bool) preg_match( '~dynamic|bypass~i', ( $h['cf-cache-status'] ?? '' ) . ' ' . ( $h['x-hcdn-cache-status'] ?? '' ) );
+		if ( preg_match( '~no-store|private~', $cc ) ) {
+			$state = 'blocked';
+		} elseif ( $plugin || ( $layer && ! $passes ) ) {
+			$state = 'ok';
+		} else {
+			$state = 'none';
+		}
+		return array(
+			'state'     => $state,
+			'plugin'    => $plugin,
+			'layer'     => $layer,
+			'litespeed' => false !== stripos( $h['server'] ?? '', 'litespeed' ) || isset( $h['x-litespeed-cache'] ) || isset( $h['x-lsadc-cache'] ),
+			'control'   => substr( $cc, 0, 120 ),
+		);
+	}
+
 	/** The other plugin already doing a job, or ''. */
 	public static function doing( $job, ?array $active = null ) {
 		foreach ( null === $active ? self::active() : $active as $plugin ) {
@@ -164,6 +224,7 @@ final class SSC_Speed_Others {
 			'cdn'               => 'cdn',
 			'font_display'      => 'font_display',
 			'preconnect'        => 'preconnect',
+			'delay_tracking'    => 'delay_js',
 		);
 		if ( 'video_facade' === $rule['type'] ) {
 			return in_array( 'youtube', $rule['providers'] ?? array(), true ) ? 'youtube_facade' : '';

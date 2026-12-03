@@ -147,6 +147,13 @@ Nothing in the library turns on by itself. Several low-risk suggestions can be t
 | `speculation` | Makes WordPress's own speculative loading start on hover or press, and download or fully prepare the page. |
 | recipes `block_css`, `wp_embed`, `head_cleanup` | Drop block editor styles on pages without blocks, remove the embed script, tidy the page head. |
 
+| New in 1.13.0 | What it does |
+|---|---|
+| `dedupe_files` | Drops later copies of a script or stylesheet address the page already loaded. Scripts with their own code are never touched. |
+| `delay_tracking` | Holds back the chosen trackers (`google`, `meta`, `clarity`, `hotjar`, `tiktok`, `linkedin`, `rybbit`, `plausible`) until the first scroll, pointer, touch, key or focus. Configuration snippets that only queue data still run. |
+
+Page checks also report when a page has **no page cache**, or tells caches **not to keep it** (`Cache-Control: no-store` or `private`). A page cache is often the biggest speed gain there is, and it is outside what speed rules can do.
+
 ### Rule history
 
 Every change to the speed rules is kept as a numbered version in the **History** view: what changed, who changed it and when, and which rules were on. **Restore** puts every rule back exactly as it was in that version, on or off, and the restore is recorded too. The last 30 versions are kept. A test that ends with the rule kept shows as one version, "Turned on after testing", and one that runs out of time is undone by "Automatic".

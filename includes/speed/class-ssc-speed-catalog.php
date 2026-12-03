@@ -260,6 +260,27 @@ final class SSC_Speed_Catalog {
 			'check'    => 'Hover over a link, then click: the next page should appear almost at once.',
 			'template' => array( 'type' => 'speculation', 'label' => 'Load the next page early', 'mode' => 'prefetch', 'eagerness' => 'moderate' ),
 		),
+		'dedupe_files'              => array(
+			'group'    => 'code',
+			'name'     => 'Load duplicate files only once',
+			'risk'     => 'low',
+			'needs'    => '',
+			'why'      => 'When a theme setting and a plugin both add the same script or stylesheet, visitors download and run it twice.',
+			'when'     => 'Suggested when a checked page loads the same script or stylesheet address more than once.',
+			'wrong'    => 'Very little. The first copy stays where it was; only later copies of exactly the same address are dropped.',
+			'check'    => 'One request fewer per duplicate in the test, and no new script errors.',
+			'template' => array( 'type' => 'dedupe_files', 'label' => 'Load duplicate files only once' ),
+		),
+		'delay_tracking'            => array(
+			'group' => 'code',
+			'name'  => 'Delay analytics and tracking',
+			'risk'  => 'test',
+			'needs' => 'trackers',
+			'why'   => 'Analytics and ad pixels load and run while the page is still loading, though visitors never see them. Held back until the first scroll, tap or key press, they stop slowing the page.',
+			'when'  => 'Suggested when a checked page loads Google Analytics or Tag Manager, Meta Pixel, Microsoft Clarity, Hotjar, TikTok, LinkedIn, Rybbit or Plausible.',
+			'wrong' => 'Visitors who leave without scrolling, tapping or pressing a key aren\'t counted, so bounce numbers drop. Tag Manager tags that should fire on page load fire on the first interaction instead.',
+			'check' => 'Less blocking time in the test, and visits still arrive in your analytics after you scroll.',
+		),
 		'recipe:block_css'          => array(
 			'group'    => 'plugins',
 			'name'     => 'Drop block editor styles on pages without blocks',
@@ -391,7 +412,8 @@ final class SSC_Speed_Catalog {
 				$entry['note']   = 'A page check can\'t tell whether your site needs this. Try it if it suits your site; the test shows the difference.';
 			} elseif ( ! $checked ) {
 				$entry['status'] = 'unchecked';
-			} elseif ( $item['needs'] && $entry['picks'] ) {
+			} elseif ( $item['needs'] && array_filter( $entry['picks'], static function ( $p ) { return ! empty( $p['pages'] ); } ) ) {
+				// Only what the checks actually found counts; trackers are all listed so any can be chosen.
 				$entry['status'] = 'manual';
 			} else {
 				$entry['status'] = 'not_needed';
@@ -412,7 +434,11 @@ final class SSC_Speed_Catalog {
 	 * stylesheets and scripts by handle. A caution marks a pick that usually breaks the page.
 	 */
 	private static function candidates( array $checked ) {
-		$out     = array( 'fonts' => array(), 'image' => array(), 'styles' => array(), 'scripts' => array(), 'scripts_defer' => array(), 'unload' => array(), 'origins' => array(), 'cdn' => array(), 'selector' => array(), 'speculation' => array() );
+		$out     = array( 'fonts' => array(), 'image' => array(), 'styles' => array(), 'scripts' => array(), 'scripts_defer' => array(), 'unload' => array(), 'origins' => array(), 'cdn' => array(), 'selector' => array(), 'speculation' => array(), 'trackers' => array() );
+		// Every tracker can be chosen; the ones the checks found say where.
+		foreach ( SSC_Speed_Trackers::LIST as $key => $t ) {
+			$out['trackers'][ $key ] = array( 'tracker' => $key, 'label' => $t[0], 'pages' => array() );
+		}
 		$taken   = array(); // Handles a rule already covers.
 		$biggest = array();
 		foreach ( SSC_Speed_Rules::all() as $rule ) {
@@ -421,6 +447,11 @@ final class SSC_Speed_Catalog {
 		foreach ( $checked as $c ) {
 			$scan  = $c['page']['assets'];
 			$hints = $scan['hints'] ?? array();
+			foreach ( (array) ( $hints['trackers'] ?? array() ) as $key ) {
+				if ( isset( $out['trackers'][ $key ] ) && ! in_array( $c['label'], $out['trackers'][ $key ]['pages'], true ) ) {
+					$out['trackers'][ $key ]['pages'][] = $c['label'];
+				}
+			}
 			foreach ( (array) ( $hints['fonts'] ?? array() ) as $file ) {
 				self::seen( $out['fonts'], $file, array( 'file' => $file, 'label' => basename( $file ) ), $c['label'] );
 			}

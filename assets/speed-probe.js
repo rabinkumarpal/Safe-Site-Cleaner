@@ -41,7 +41,7 @@
 			height: document.documentElement.scrollHeight,
 			broken: images.length,
 			stuck_css: document.querySelectorAll('link[rel=stylesheet][media=print][onload]').length,
-			pending_js: document.querySelectorAll('script[data-ssc-delay-src]').length
+			pending_js: document.querySelectorAll('script[data-ssc-delay-src],script[type="text/ssc-delay"]').length
 		} }, location.origin);
 	}
 	function finish() {

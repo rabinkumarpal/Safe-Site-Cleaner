@@ -55,8 +55,12 @@
 		minify_html: ['Page and navigation', 'gauge'],
 		lazy_render: ['Page and navigation', 'gauge'],
 		speculation: ['Page and navigation', 'gauge'],
+		dedupe_files: ['Stylesheets and scripts', 'code'],
+		delay_tracking: ['Stylesheets and scripts', 'code'],
 		recipe: ['Clean-ups', 'puzzle']
 	};
+	var TRACKERS = { google: 'Google Analytics and Tag Manager', meta: 'Meta Pixel', clarity: 'Microsoft Clarity', hotjar: 'Hotjar', tiktok: 'TikTok Pixel', linkedin: 'LinkedIn Insight Tag', rybbit: 'Rybbit', plausible: 'Plausible' };
+	function trackerNames(keys) { return (keys || []).map(function (k) { return TRACKERS[k] || k; }); }
 	var GROUPS = ['Fonts and images', 'Stylesheets and scripts', 'Delivery and CDN', 'Page and navigation', 'Videos and embeds', 'Clean-ups'];
 
 	function kind(type) { return KINDS[type] || ['Other', 'gauge']; }
@@ -65,6 +69,7 @@
 		if (r.type === 'preload_image') { return r.file ? r.file + (r.phone_file ? ' (phones: ' + r.phone_file + ')' : '') : ''; }
 		if (r.providers) { return r.providers.join(', ') + (r.nocookie && r.providers.indexOf('youtube') >= 0 ? ' (YouTube privacy mode)' : ''); }
 		if (r.origins) { return r.origins.join(', '); }
+		if (r.trackers) { return trackerNames(r.trackers).join(', '); }
 		if (r.type === 'cdn') { return r.url ? r.url + ' (' + (r.types || []).join(', ') + ')' : ''; }
 		if (r.type === 'lazy_render') { return r.selector || ''; }
 		if (r.type === 'speculation') { return (r.mode === 'prerender' ? 'prepare the page' : 'download the page') + ', ' + (r.eagerness === 'conservative' ? 'on press' : 'on hover'); }
@@ -142,6 +147,13 @@
 				break;
 			case 'speculation':
 				rows.push(['What happens', ['The next page starts loading ', mark('was', 'when a link is clicked'), '.'], ['It starts ', mark('now', r.eagerness === 'conservative' ? 'as a link is pressed' : 'when a visitor hovers over a link'), r.mode === 'prerender' ? ', fully prepared.' : '.']]);
+				break;
+			case 'dedupe_files':
+				rows.push(['What happens', ['The same file ', mark('was', 'loads more than once'), '.'], ['Only the first copy ', mark('now', 'loads'), '; later copies are dropped.']]);
+				break;
+			case 'delay_tracking':
+				rows.push(['What happens', ['Analytics and tracking ', mark('was', 'load and run while the page loads'), '.'], ['They load ', mark('now', 'on the first scroll, tap, key press or focus'), '.']]);
+				rows.push(['Trackers', r.trackers ? list(trackerNames(r.trackers)) : list(null), r.trackers ? list(trackerNames(r.trackers)) : list(null)]);
 				break;
 			case 'recipe':
 				rows.push(['What happens', ['These files ', mark('was', 'load as WordPress or the plugin ships them'), '.'], [mark('now', r.what || 'Files for unused features are dropped.')]]);
@@ -761,7 +773,7 @@
 		if (p.owner) { bits.push(p.owner); }
 		if (p.bytes) { bits.push(ui.size(p.bytes)); }
 		if (p.state) { bits.push(STATES[p.state] || p.state); }
-		bits.push('seen on ' + p.pages.join(', '));
+		bits.push(p.pages.length ? 'seen on ' + p.pages.join(', ') : 'not seen on the pages checked');
 		return bits.join(' · ');
 	}
 
@@ -793,10 +805,12 @@
 	function setup(it) {
 		var need = it.needs, warn = el('div', {}), out = el('div', {}), parts = [], read;
 		var run = el('button', { type: 'button', class: 'button button-primary', on: { click: start } }, 'Test and compare');
-		var listNeed = { fonts: 1, image: 1, styles: 1, scripts: 1, scripts_defer: 1, unload: 1, origins: 1 }[need];
+		var listNeed = { fonts: 1, image: 1, styles: 1, scripts: 1, scripts_defer: 1, unload: 1, origins: 1, trackers: 1 }[need];
 		var chosen = {}, inputs = [], typed = null, kindSel = null, pages = null, path = null;
 		var picks = it.picks;
-		function key(p) { return p.handle || p.file || p.origin; }
+		function key(p) { return p.handle || p.file || p.origin || p.tracker; }
+		// Trackers the checks found start ticked; the rest are there to choose.
+		if (need === 'trackers') { picks.forEach(function (p) { if (p.pages.length) { chosen[p.tracker] = true; } }); }
 		if (need === 'unload') {
 			kindSel = el('select', { 'aria-label': 'Kind of file', on: { change: function () { chosen = {}; drawPicks(); refresh(); } } }, [el('option', { value: 'css' }, 'Stylesheet'), el('option', { value: 'js' }, 'Script')]);
 			parts.push(el('p', {}, el('label', {}, ['Kind of file: ', kindSel])));
@@ -835,6 +849,7 @@
 			scripts_defer: 'Scripts that hold up the page on the pages checked.',
 			unload: 'Files on the pages checked. Choose where they aren\'t needed below.',
 			origins: 'Other sites the pages checked load files from.',
+			trackers: 'Analytics and tracking to hold back until a visitor interacts. The ones found on the pages checked are ticked.',
 			cdn: 'Your CDN\'s address. It must copy this site\'s files from ' + location.origin + ' (a "pull zone").',
 			selector: 'Which sections to lazy-render, as a CSS selector.',
 			speculation: 'When to start, and how much to load.'
@@ -937,6 +952,7 @@
 					var rule = { type: 'unload_asset', kind: kindSel.value, label: 'Don\'t load ' + t.join(', ') + (where.length ? ' on ' + where.join(', ') : ''), handles: t };
 					if (where.length) { rule.where = { types: [], include: where, exclude: [], device: 'all', visitor: 'all' }; }
 					return rule;
+				case 'trackers': return { type: 'delay_tracking', label: 'Delay ' + trackerNames(t).join(', '), trackers: t };
 				case 'origins': return { type: 'preconnect', label: 'Connect early to ' + t.map(function (o) { return o.replace(/^https?:\/\//, '').replace(/\/$/, ''); }).join(', '), origins: t.map(function (o) { return o.replace(/\/$/, ''); }) };
 				case 'cdn': return { type: 'cdn', label: 'Serve files from ' + cdnUrl.value.trim().replace(/^https?:\/\//, '').replace(/\/$/, ''), url: cdnUrl.value.trim(), types: Object.keys(cdnTypes).filter(function (k) { return cdnTypes[k]; }) };
 				case 'selector': return { type: 'lazy_render', label: 'Lazy-render ' + selector.value.trim(), selector: selector.value.trim(), height: +height.value || 800 };

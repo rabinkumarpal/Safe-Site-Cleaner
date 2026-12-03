@@ -35,6 +35,8 @@ final class SSC_Speed_Rules {
 		'minify_html'       => 'Removes spaces, line breaks and comments from the page\'s HTML.',
 		'lazy_render'       => 'Lets the browser skip laying out content further down the page until a visitor scrolls near it.',
 		'speculation'       => 'Starts loading the next page when a visitor hovers over or presses a link, so it opens almost at once.',
+		'dedupe_files'      => 'Loads a script or stylesheet only once when the page asks for the same file more than once.',
+		'delay_tracking'    => 'Loads these analytics and tracking scripts on the visitor\'s first scroll, pointer, touch, key or focus.',
 	);
 
 	/** File types a CDN rule can serve. Fonts need the CDN to allow other sites, so they are a choice. */
@@ -389,7 +391,15 @@ final class SSC_Speed_Rules {
 				break;
 			case 'font_display':
 			case 'minify_html':
+			case 'dedupe_files':
 				$key = $type;
+				break;
+			case 'delay_tracking':
+				$rule['trackers'] = array_values( array_intersect( array_keys( SSC_Speed_Trackers::LIST ), array_map( 'strval', (array) ( $row['trackers'] ?? array() ) ) ) );
+				if ( ! $rule['trackers'] ) {
+					throw new InvalidArgumentException( 'Choose at least one of: ' . implode( ', ', array_keys( SSC_Speed_Trackers::LIST ) ) . '.' );
+				}
+				$key = 'trackers';
 				break;
 			case 'cdn':
 				$rule['url']   = self::cdn_url( $row['url'] ?? '' );

@@ -1,7 +1,7 @@
 === Safe Site Cleaner & Performance ===
 Requires at least: 5.9
 Requires PHP: 7.4
-Stable tag: 1.12.0
+Stable tag: 1.13.0
 License: GPL-2.0-or-later
 
 Finds unused plugins, media, leftovers and database bloat, then proves the site still works.
@@ -89,6 +89,12 @@ wp ssc restore <run> --yes
 wp ssc purge <run> --phrase="DELETE NOW"
 
 == Changelog ==
+
+= 1.13.0 =
+* New rule: load duplicate files only once. When a page asks for the same script or stylesheet address more than once, only the first copy loads. Page checks suggest it when they find a duplicate.
+* New rule: delay analytics and tracking until a visitor interacts. Covers Google Analytics and Tag Manager, Meta Pixel, Microsoft Clarity, Hotjar, TikTok, LinkedIn, Rybbit and Plausible. Snippets that only queue data still run, and each tracker keeps its own settings, such as a site ID. Page checks suggest it for the trackers they find; compare first, because visitors who leave without interacting aren't counted.
+* Page checks now say when a page has no page cache, or when the page tells caches not to keep it (Cache-Control: no-store or private), naming LiteSpeed Cache on LiteSpeed servers.
+* Delayed scripts come back with all their attributes and in their original order, and the delay can never run twice.
 
 = 1.12.0 =
 * 11 new speed rules, 24 in all: defer scripts, don't load a file on some pages, connect early to other sites, serve files from a CDN, show text while fonts load, minify HTML, lazy-render content below the fold, load the next page early, drop block editor styles on pages without blocks, remove the WordPress embed script, and tidy the page head.

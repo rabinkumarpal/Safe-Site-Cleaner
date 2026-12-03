@@ -349,22 +349,22 @@ final class SSC_Speed {
 		if ( ! $printed ) {
 			return;
 		}
-		?>
-<script>
-(function () {
-	var events = ['scroll', 'pointerdown', 'pointermove', 'touchstart', 'keydown', 'focusin'];
-	function load() {
-		events.forEach(function (e) { window.removeEventListener(e, load, true); });
-		document.querySelectorAll('script[data-ssc-delay-src]').forEach(function (old) {
-			var s = document.createElement('script');
-			s.src = old.getAttribute('data-ssc-delay-src');
-			s.async = true;
-			old.replaceWith(s);
-		});
+		echo '<script>' . self::delay_js() . "</script>\n"; // phpcs:ignore WordPress.Security.EscapeOutput -- fixed code.
 	}
-	events.forEach(function (e) { window.addEventListener(e, load, { capture: true, passive: true, once: true }); });
-})();
-</script>
-		<?php
+
+	/**
+	 * Wakes delayed scripts on the first scroll, pointer, touch, key or focus. Each comes back with all its
+	 * attributes, such as an analytics site ID, and scripts that load files keep their order. It runs once
+	 * even if two rules print it.
+	 */
+	public static function delay_js() {
+		return "(function(){if(window.sscDelay){return;}window.sscDelay=1;"
+			. "var ev=['scroll','pointerdown','pointermove','touchstart','keydown','focusin'];"
+			. "function load(){ev.forEach(function(e){window.removeEventListener(e,load,true);});"
+			. "document.querySelectorAll('script[data-ssc-delay-src],script[type=\"text/ssc-delay\"]').forEach(function(old){"
+			. "var s=document.createElement('script'),src=old.getAttribute('data-ssc-delay-src');"
+			. "[].forEach.call(old.attributes,function(a){if(a.name!=='data-ssc-delay-src'&&!(a.name==='type'&&a.value==='text/ssc-delay')){s.setAttribute(a.name,a.value);}});"
+			. "if(src){s.src=src;s.async=false;}else{s.text=old.text;}old.replaceWith(s);});}"
+			. "ev.forEach(function(e){window.addEventListener(e,load,{capture:true,passive:true,once:true});});})();";
 	}
 }

@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 final class SSC_Speed_Html {
 
-	const TYPES = array( 'lazy_iframes', 'video_facade', 'video_preload', 'video_poster_only', 'font_display', 'cdn', 'minify_html' );
+	const TYPES = array( 'lazy_iframes', 'video_facade', 'video_preload', 'video_poster_only', 'font_display', 'cdn', 'minify_html', 'dedupe_files', 'delay_tracking' );
 
 	/** File types a CDN rule moves, by the extensions they cover. */
 	const CDN_EXT = array( 'css' => 'css', 'js' => 'js|mjs', 'images' => 'png|jpe?g|gif|webp|avif|svg|ico', 'fonts' => 'woff2?|ttf|otf|eot' );
@@ -71,9 +71,35 @@ final class SSC_Speed_Html {
 		if ( self::rule( 'video_preload' ) ) {
 			$html = (string) preg_replace_callback( '~<video\b[^>]*>~i', array( __CLASS__, 'preload' ), $html );
 		}
-		$cdn  = self::rule( 'cdn' );
-		$swap = (bool) self::rule( 'font_display' );
-		$min  = (bool) self::rule( 'minify_html' );
+		$cdn     = self::rule( 'cdn' );
+		$swap    = (bool) self::rule( 'font_display' );
+		$min     = (bool) self::rule( 'minify_html' );
+		$dedupe  = (bool) self::rule( 'dedupe_files' );
+		$track   = array();
+		foreach ( SSC_Speed::here( 'delay_tracking' ) as $rule ) {
+			$track = array_merge( $track, $rule['trackers'] );
+		}
+		$delayed = false;
+		$seen    = array();
+		if ( $dedupe ) {
+			// The first copy of each stylesheet stays where it is, so what it styles doesn't change.
+			$html = (string) preg_replace_callback(
+				'~<link\b[^>]*>~i',
+				static function ( $m ) use ( &$seen ) {
+					$a = self::attrs( $m[0] );
+					if ( 'stylesheet' !== strtolower( $a['rel'] ?? '' ) || empty( $a['href'] ) ) {
+						return $m[0];
+					}
+					$key = self::same_file( $a['href'] );
+					if ( isset( $seen[ $key ] ) ) {
+						return '';
+					}
+					$seen[ $key ] = true;
+					return $m[0];
+				},
+				$html
+			);
+		}
 		if ( $cdn ) {
 			$html = self::cdn( $html, $cdn );
 		}
@@ -82,14 +108,36 @@ final class SSC_Speed_Html {
 			if ( 0 === stripos( $part, '<style' ) ) {
 				$part = $swap ? self::swap( $part ) : $part;
 				$part = $cdn ? self::cdn( $part, $cdn ) : $part;
-			} elseif ( $cdn && 0 === stripos( $part, '<script' ) ) {
-				$part = (string) preg_replace_callback(
-					'~^<script\b[^>]*>~i',
-					static function ( $m ) use ( $cdn ) {
-						return self::cdn( $m[0], $cdn );
-					},
-					$part
-				);
+			} elseif ( 0 === stripos( $part, '<script' ) ) {
+				preg_match( '~^(<script\b[^>]*>)(.*)</script>$~is', $part, $sm );
+				$open = $sm[1] ?? '';
+				$body = $sm[2] ?? '';
+				$a    = self::attrs( $open );
+				// A second copy of the same file runs it twice; only an empty tag with a src can be one.
+				if ( $dedupe && ! empty( $a['src'] ) && '' === trim( $body ) ) {
+					$key = self::same_file( $a['src'] );
+					if ( isset( $seen[ $key ] ) ) {
+						$kept[ $i ] = '';
+						continue;
+					}
+					$seen[ $key ] = true;
+				}
+				if ( $track && '' !== $open && in_array( SSC_Speed_Trackers::detect( $open, $body ), $track, true ) ) {
+					$open    = ! empty( $a['src'] )
+						? (string) preg_replace( '~\ssrc\s*=~i', ' data-ssc-delay-src=', $open, 1 )
+						: (string) preg_replace( '~^<script\b~i', '<script type="text/ssc-delay"', (string) preg_replace( '~\stype\s*=\s*(["\']?)[^"\'\s>]*\1~i', '', $open ) );
+					$part    = $open . $body . '</script>';
+					$delayed = true;
+				}
+				if ( $cdn ) {
+					$part = (string) preg_replace_callback(
+						'~^<script\b[^>]*>~i',
+						static function ( $m ) use ( $cdn ) {
+							return self::cdn( $m[0], $cdn );
+						},
+						$part
+					);
+				}
 			} elseif ( $min && 0 === strpos( $part, '<!--' ) && ! preg_match( '~^<!--\s*(\[if|<!\[endif|/?noindex|esi|lscache|litespeed)~i', $part ) ) {
 				$part = '';
 			}
@@ -101,6 +149,9 @@ final class SSC_Speed_Html {
 		// Added after minifying, so the preview's own script is never squeezed.
 		if ( self::$facade_used ) {
 			$html = (string) preg_replace( '~</body>~i', self::facade_assets() . '</body>', $html, 1 );
+		}
+		if ( $delayed ) {
+			$html = (string) preg_replace( '~</body>~i', '<script>' . SSC_Speed::delay_js() . '</script></body>', $html, 1 );
 		}
 		return (string) preg_replace_callback(
 			"~\x1aSSC(\d+)\x1a~",
@@ -192,6 +243,11 @@ final class SSC_Speed_Html {
 	public static function minify( $html ) {
 		$html = (string) preg_replace( '~[ \t]*\n[ \t\n\r]*~', "\n", $html );
 		return (string) preg_replace( '~[ \t]{2,}(?=<)~', ' ', $html );
+	}
+
+	/** One key for the same file however it is written: entities decoded, scheme and fragment dropped. */
+	private static function same_file( $url ) {
+		return strtolower( (string) preg_replace( '~^(?:https?:)?//|#.*$~i', '', html_entity_decode( trim( (string) $url ) ) ) );
 	}
 
 	private static function rule( $type ) {

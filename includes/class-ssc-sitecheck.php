@@ -88,7 +88,14 @@ final class SSC_SiteCheck {
 		if ( is_wp_error( $res ) ) {
 			return array( 'status' => 0, 'body' => '', 'ms' => $ms, 'error' => $res->get_error_message() );
 		}
-		return array( 'status' => (int) wp_remote_retrieve_response_code( $res ), 'body' => wp_remote_retrieve_body( $res ), 'ms' => $ms, 'error' => '' );
+		$headers = array();
+		foreach ( array( 'cache-control', 'server', 'age', 'x-litespeed-cache', 'x-lsadc-cache', 'x-litespeed-cache-control', 'cf-cache-status', 'x-hcdn-cache-status', 'x-cache', 'x-proxy-cache', 'x-sucuri-cache', 'x-kinsta-cache', 'x-cache-enabled' ) as $name ) {
+			$value = wp_remote_retrieve_header( $res, $name );
+			if ( '' !== $value && array() !== $value ) {
+				$headers[ $name ] = is_array( $value ) ? implode( ', ', $value ) : (string) $value;
+			}
+		}
+		return array( 'status' => (int) wp_remote_retrieve_response_code( $res ), 'body' => wp_remote_retrieve_body( $res ), 'ms' => $ms, 'error' => '', 'headers' => $headers );
 	}
 
 	public static function fetch_page( $url ) {

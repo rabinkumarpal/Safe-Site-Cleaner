@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Safe Site Cleaner & Performance
  * Description:       Finds unused plugins, media, leftovers and database bloat, and applies speed rules you can switch on and off. Checks real pages before and after, moves files to quarantine instead of deleting, and rolls back automatically if anything breaks. Optional spam protection for the log-in and comment forms, with no third-party service.
- * Version:           1.12.0
+ * Version:           1.13.0
  * Requires at least: 5.9
  * Requires PHP:      7.4
  * Plugin URI:        https://github.com/rabinkumarpal/Safe-Site-Cleaner
@@ -14,7 +14,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SSC_VERSION', '1.12.0' );
+define( 'SSC_VERSION', '1.13.0' );
 define( 'SSC_FILE', __FILE__ );
 define( 'SSC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SSC_SLUG', 'safe-site-cleaner' );
@@ -32,6 +32,7 @@ require_once SSC_DIR . 'includes/speed/class-ssc-speed-where.php';
 require_once SSC_DIR . 'includes/speed/class-ssc-speed-history.php';
 require_once SSC_DIR . 'includes/speed/class-ssc-speed-rules.php';
 require_once SSC_DIR . 'includes/speed/class-ssc-speed-recipes.php';
+require_once SSC_DIR . 'includes/speed/class-ssc-speed-trackers.php';
 require_once SSC_DIR . 'includes/speed/class-ssc-speed-html.php';
 require_once SSC_DIR . 'includes/speed/class-ssc-speed.php';
 require_once SSC_DIR . 'includes/security/class-ssc-security.php';

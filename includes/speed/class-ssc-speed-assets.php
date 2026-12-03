@@ -43,6 +43,9 @@ final class SSC_Speed_Assets {
 				'response_ms'      => $page['ms'],
 			),
 			'hints'  => array(
+				'trackers'      => $found['trackers'],
+				'duplicates'    => $found['duplicates'],
+				'cache'         => SSC_Speed_Others::page_cache( (array) ( $page['headers'] ?? array() ) ),
 				'priority_lazy' => $found['priority_lazy'],
 				'emoji'         => $found['emoji'],
 				'hero'          => self::hero_file( $found['hero'] ),
@@ -67,13 +70,18 @@ final class SSC_Speed_Assets {
 		$html       = (string) preg_replace( '~<noscript\b.*?</noscript>~is', '', $html );
 		$inline_css = 0;
 		$inline_js  = 0;
+		$trackers   = array();
 		$fonts      = array();
 		$backgrounds = array();
 		// Inline code is measured and then removed, because it can contain text that looks like a tag.
 		$html = (string) preg_replace_callback(
 			'~(<script\b[^>]*>)(.*?)</script>~is',
-			static function ( $m ) use ( &$inline_js ) {
+			static function ( $m ) use ( &$inline_js, &$trackers ) {
 				$inline_js += strlen( $m[2] );
+				$tracker    = SSC_Speed_Trackers::detect( $m[1], $m[2] );
+				if ( '' !== $tracker ) {
+					$trackers[ $tracker ] = true;
+				}
 				return $m[1];
 			},
 			$html
@@ -100,6 +108,7 @@ final class SSC_Speed_Assets {
 		preg_match_all( '~<(link|script)\b[^>]*>~i', $html, $tags, PREG_OFFSET_CAPTURE );
 		$preloaded = array();
 		$images_preloaded = array();
+		$copies    = array(); // How often each script or stylesheet address appears.
 		foreach ( $tags[0] as $i => $match ) {
 			$attrs   = self::attrs( $match[0] );
 			if ( 'preload' === strtolower( $attrs['rel'] ?? '' ) && 'font' === strtolower( $attrs['as'] ?? '' ) ) {
@@ -110,8 +119,14 @@ final class SSC_Speed_Assets {
 			}
 			$in_head = false === $head_end || $match[1] < $head_end;
 			$row     = 'link' === strtolower( $tags[1][ $i ][0] ) ? self::link_row( $attrs ) : self::script_row( $attrs, $in_head );
-			if ( $row && ! isset( $assets[ $row['url'] ] ) ) {
-				$assets[ $row['url'] ] = $row;
+			if ( $row ) {
+				// A preload followed by its stylesheet is one file fetched once, so only real tags count.
+				if ( 'preload' !== strtolower( $attrs['rel'] ?? '' ) ) {
+					$copies[ $row['url'] ] = ( $copies[ $row['url'] ] ?? 0 ) + 1;
+				}
+				if ( ! isset( $assets[ $row['url'] ] ) ) {
+					$assets[ $row['url'] ] = $row;
+				}
 			}
 		}
 		// Embeds and videos, for the video fixes. Scripts and noscript are already gone from $html.
@@ -163,6 +178,8 @@ final class SSC_Speed_Assets {
 			'embeds'      => $embeds,
 			'videos'      => $videos,
 			'fonts'       => array_values( $fonts ),
+			'trackers'    => array_keys( $trackers ),
+			'duplicates'  => array_slice( array_keys( array_filter( $copies, static function ( $n ) { return $n > 1; } ) ), 0, 10 ),
 		);
 	}
 
