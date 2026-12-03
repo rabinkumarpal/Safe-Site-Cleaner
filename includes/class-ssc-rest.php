@@ -35,6 +35,7 @@ final class SSC_Rest {
 			array( 'speed/trial', 'POST', 'speed_trial' ),
 			array( 'speed/keep', 'POST', 'speed_keep' ),
 			array( 'speed/undo', 'POST', 'speed_undo' ),
+			array( 'speed/library', 'GET', 'speed_library' ),
 			array( 'speed/history', 'GET', 'speed_history' ),
 			array( 'speed/history-restore', 'POST', 'speed_history_restore' ),
 			array( 'seen-version', 'POST', 'seen_version' ),
@@ -46,6 +47,7 @@ final class SSC_Rest {
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-assets.php';
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-psi.php';
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-results.php';
+		require_once SSC_DIR . 'includes/speed/class-ssc-speed-catalog.php';
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-suggest.php';
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-profile.php';
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-others.php';
@@ -283,9 +285,14 @@ final class SSC_Rest {
 		if ( ! is_array( $rows ) ) {
 			throw new InvalidArgumentException( 'No rules to import.' );
 		}
-		// Only a test adds rules this way. They arrive off, and are removed again if the test isn't kept.
-		$done = SSC_Speed_Rules::import( $rows, 'Added for testing, off: %1$s' );
+		// A test adds rules this way, off, and removes them again if the test isn't kept. The library
+		// can also add a rule switched off, to be tried later.
+		$done = SSC_Speed_Rules::import( $rows, 'library' === $r->get_param( 'from' ) ? 'Added from the library, off: %1$s' : 'Added for testing, off: %1$s' );
 		return array( 'imported' => count( $done['ids'] ), 'ids' => $done['ids'], 'created' => $done['created'], 'rules' => SSC_Speed_Rules::view() );
+	}
+
+	private static function speed_library( WP_REST_Request $r ) {
+		return SSC_Speed_Catalog::view();
 	}
 
 	private static function speed_history( WP_REST_Request $r ) {

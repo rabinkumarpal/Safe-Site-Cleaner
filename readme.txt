@@ -1,7 +1,7 @@
 === Safe Site Cleaner & Performance ===
 Requires at least: 5.9
 Requires PHP: 7.4
-Stable tag: 1.10.0
+Stable tag: 1.11.0
 License: GPL-2.0-or-later
 
 Finds unused plugins, media, leftovers and database bloat, then proves the site still works.
@@ -89,6 +89,13 @@ wp ssc restore <run> --yes
 wp ssc purge <run> --phrase="DELETE NOW"
 
 == Changelog ==
+
+= 1.11.0 =
+* New rule library in the Speed tab: all 13 speed rules the plugin knows, with what each does, when it is suggested, what can go wrong, how to tell it worked, and its risk.
+* Each rule says what it means for your site: On, Suggested, can be set up with your files, done by another plugin, or not needed, with the reason, based on the pages checked.
+* Rules that need your files, such as deferring stylesheets or delaying scripts, are set up by picking from what the page checks found. Picks that usually break a page, such as the theme's main stylesheet or jQuery, are marked with a caution.
+* Nothing in the library turns on by itself. A rule that fits is tested on real pages first, and only low-risk fixes can be tested together.
+* Suggestions take their risk level from the library, so the two always agree.
 
 = 1.10.0 =
 * New Security tab: optional spam protection for WordPress's own log-in, lost-password, registration and comment forms. It is off until you turn a form on.

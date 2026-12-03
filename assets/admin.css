@@ -309,3 +309,10 @@
 .ssc input[type=radio] { border-color:#b9b9c3; }
 .ssc input[type=radio]:checked { background:#fff; border-color:var(--accent); }
 .ssc input[type=radio]:checked::before { background-color:var(--accent); }
+
+/* Rule library */
+.ssc .ssc-tag.manual { background:#f1eefc; color:#5b3fc4; }
+.ssc .ssc-tag.muted { background:var(--line-2); color:var(--muted); font-weight:500; }
+.ssc .ssc-detail .ssc-facts { margin-top:2px; }
+.ssc .ssc-detail .ssc-opts { margin-bottom:12px; }
+.ssc .ssc-detail .ssc-opt input[type=checkbox], .ssc .ssc-detail .ssc-opt input[type=radio] { margin-top:2px; }

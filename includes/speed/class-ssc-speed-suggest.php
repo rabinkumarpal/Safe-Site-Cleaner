@@ -35,7 +35,7 @@ final class SSC_Speed_Suggest {
 		};
 
 		if ( ! empty( $hints['priority_lazy'] ) && ! $covered['eager_first_image'] ) {
-			$offer( self::fix( 'low', 'Stop lazy-loading the main image', 'The image this page marks as most important waits for a script before it loads, which delays what visitors see first.', array( 'type' => 'eager_first_image', 'label' => 'Do not lazy-load the main image' ) ) );
+			$offer( self::fix( 'Stop lazy-loading the main image', 'The image this page marks as most important waits for a script before it loads, which delays what visitors see first.', array( 'type' => 'eager_first_image', 'label' => 'Do not lazy-load the main image' ) ) );
 		}
 		$pro = array_filter(
 			$rows,
@@ -44,22 +44,22 @@ final class SSC_Speed_Suggest {
 			}
 		);
 		if ( $pro && defined( 'SRFM_PRO_VER' ) && ! in_array( 'sureforms_unused', $covered['recipes'], true ) ) {
-			$offer( self::recipe( 'low', 'Drop unused SureForms Pro files', 'sureforms_unused' ) );
+			$offer( self::recipe( 'Drop unused SureForms Pro files', 'sureforms_unused' ) );
 		}
 		if ( ! empty( $hints['emoji'] ) && ! in_array( 'wp_emoji', $covered['recipes'], true ) ) {
-			$offer( self::recipe( 'low', 'Remove the emoji script', 'wp_emoji' ) );
+			$offer( self::recipe( 'Remove the emoji script', 'wp_emoji' ) );
 		}
 		$handles = array_column( $rows, 'handle' );
 		if ( in_array( 'jquery-migrate', $handles, true ) && ! in_array( 'jquery_migrate', $covered['recipes'], true ) ) {
-			$offer( self::recipe( 'test', 'Stop loading jQuery Migrate', 'jquery_migrate' ) );
+			$offer( self::recipe( 'Stop loading jQuery Migrate', 'jquery_migrate' ) );
 		}
 		if ( in_array( 'dashicons', $handles, true ) && ! in_array( 'dashicons_visitors', $covered['recipes'], true ) ) {
-			$offer( self::recipe( 'test', 'Stop loading Dashicons for visitors', 'dashicons_visitors' ) );
+			$offer( self::recipe( 'Stop loading Dashicons for visitors', 'dashicons_visitors' ) );
 		}
 
 		$icons = self::handles( $rows, 'css', self::ICON_CSS, array( 'blocking' ), $covered['handles'] );
 		if ( $icons ) {
-			$offer( self::fix( 'test', 'Load icon and web fonts without holding up the page', 'These stylesheets block the first paint. Text can show before they arrive, though it may flash or shift, so compare before applying.', array( 'type' => 'defer_style', 'label' => 'Defer icon and web font CSS', 'handles' => $icons ) ) );
+			$offer( self::fix( 'Load icon and web fonts without holding up the page', 'These stylesheets block the first paint. Text can show before they arrive, though it may flash or shift, so compare before applying.', array( 'type' => 'defer_style', 'label' => 'Defer icon and web font CSS', 'handles' => $icons ) ) );
 		}
 		// Stylesheets from other sites that block the first paint, such as review or booking widgets.
 		$third = array();
@@ -70,11 +70,11 @@ final class SSC_Speed_Suggest {
 			}
 		}
 		if ( $third ) {
-			$offer( self::fix( 'test', 'Load stylesheets from ' . implode( ', ', array_unique( $third ) ) . ' without holding up the page', 'Another site\'s stylesheet blocks the first paint, and every visitor waits for that site\'s server. If what it styles is further down the page, it can load later. If the plugin that adds it changes its settings, the stylesheet\'s name can change and this rule then stops matching.', array( 'type' => 'defer_style', 'label' => 'Defer stylesheets from other sites', 'handles' => array_keys( $third ) ) ) );
+			$offer( self::fix( 'Load stylesheets from ' . implode( ', ', array_unique( $third ) ) . ' without holding up the page', 'Another site\'s stylesheet blocks the first paint, and every visitor waits for that site\'s server. If what it styles is further down the page, it can load later. If the plugin that adds it changes its settings, the stylesheet\'s name can change and this rule then stops matching.', array( 'type' => 'defer_style', 'label' => 'Defer stylesheets from other sites', 'handles' => array_keys( $third ) ) ) );
 		}
 		$wait = self::handles( $rows, 'js', self::WAIT_JS, array( 'blocking', 'during_load', 'deferred' ), $covered['handles'] );
 		if ( $wait ) {
-			$offer( self::fix( 'test', 'Load captcha and chat scripts on first interaction', 'These third-party scripts are heavy and nobody needs them until they start using the page.', array( 'type' => 'delay_script', 'label' => 'Delay captcha and chat scripts', 'handles' => $wait ) ) );
+			$offer( self::fix( 'Load captcha and chat scripts on first interaction', 'These third-party scripts are heavy and nobody needs them until they start using the page.', array( 'type' => 'delay_script', 'label' => 'Delay captcha and chat scripts', 'handles' => $wait ) ) );
 		}
 		// The hero: the element Google measured as largest if it has a background image, else the first one.
 		$heroes = $hints['hero'] ?? array();
@@ -92,7 +92,7 @@ final class SSC_Speed_Suggest {
 		$hero = $hero ?: ( $heroes[0] ?? null );
 		if ( $hero && '' !== $hero['file'] && empty( $hero['preloaded'] ) && ! $covered['preload_image'] ) {
 			$size = null !== $hero['bytes'] ? ' It is ' . size_format( $hero['bytes'] ) . ( $hero['bytes'] > 200 * KB_IN_BYTES ? ', which is heavy for phones, so a smaller version would also help.' : '.' ) : '';
-			$offer( self::fix( 'test', 'Start loading the main image straight away', ( $sure ? 'Google measured this section as the largest element on the page. ' : 'This looks like the page\'s main image, as the first section with a background image. ' ) . 'Its image (' . basename( $hero['file'] ) . ') only starts downloading after the stylesheets that name it, which delays what visitors see first.' . $size, array( 'type' => 'preload_image', 'label' => 'Preload main image: ' . basename( $hero['file'] ), 'file' => $hero['file'] ) ) );
+			$offer( self::fix( 'Start loading the main image straight away', ( $sure ? 'Google measured this section as the largest element on the page. ' : 'This looks like the page\'s main image, as the first section with a background image. ' ) . 'Its image (' . basename( $hero['file'] ) . ') only starts downloading after the stylesheets that name it, which delays what visitors see first.' . $size, array( 'type' => 'preload_image', 'label' => 'Preload main image: ' . basename( $hero['file'] ), 'file' => $hero['file'] ) ) );
 		}
 		$embeds = $hints['embeds'] ?? array();
 		$videos = $hints['videos'] ?? array();
@@ -100,19 +100,19 @@ final class SSC_Speed_Suggest {
 		if ( $found && ! $covered['video_facade'] ) {
 			$words = array( 'youtube' => 'YouTube', 'vimeo' => 'Vimeo', 'maps' => 'Google Maps' );
 			$names = implode( ', ', array_map( static function ( $k, $n ) use ( $words ) { return $n . ' ' . $words[ $k ]; }, array_keys( $found ), $found ) );
-			$offer( self::fix( 'test', 'Load ' . $names . ' embed(s) only when clicked', 'Each embedded player downloads hundreds of KB before anyone presses play. A preview with a play button looks almost the same. YouTube then uses its privacy-enhanced mode. Autoplaying embeds will wait for a click.', array( 'type' => 'video_facade', 'label' => 'Click-to-load embeds', 'providers' => array_keys( $found ), 'nocookie' => true ) ) );
+			$offer( self::fix( 'Load ' . $names . ' embed(s) only when clicked', 'Each embedded player downloads hundreds of KB before anyone presses play. A preview with a play button looks almost the same. YouTube then uses its privacy-enhanced mode. Autoplaying embeds will wait for a click.', array( 'type' => 'video_facade', 'label' => 'Click-to-load embeds', 'providers' => array_keys( $found ), 'nocookie' => true ) ) );
 		}
 		if ( ! empty( $embeds['not_lazy'] ) && ! $covered['lazy_iframes'] ) {
-			$offer( self::fix( 'low', 'Lazy-load ' . $embeds['not_lazy'] . ' embedded frame(s)', 'The browser then loads frames near where the visitor is scrolling, not all at once.', array( 'type' => 'lazy_iframes', 'label' => 'Lazy-load embedded frames' ) ) );
+			$offer( self::fix( 'Lazy-load ' . $embeds['not_lazy'] . ' embedded frame(s)', 'The browser then loads frames near where the visitor is scrolling, not all at once.', array( 'type' => 'lazy_iframes', 'label' => 'Lazy-load embedded frames' ) ) );
 		}
 		if ( ! empty( $videos['preloading'] ) && ! $covered['video_preload'] ) {
-			$offer( self::fix( 'low', 'Stop ' . $videos['preloading'] . ' video(s) downloading before play', 'Videos that play when clicked start downloading anyway. They will still play instantly enough for most visitors.', array( 'type' => 'video_preload', 'label' => 'Do not preload videos' ) ) );
+			$offer( self::fix( 'Stop ' . $videos['preloading'] . ' video(s) downloading before play', 'Videos that play when clicked start downloading anyway. They will still play instantly enough for most visitors.', array( 'type' => 'video_preload', 'label' => 'Do not preload videos' ) ) );
 		}
 		if ( ! empty( $videos['background'] ) && ! $covered['video_poster_only'] ) {
-			$offer( self::fix( 'test', 'Show the poster instead of ' . $videos['background'] . ' background video(s) on phones', 'Background videos are heavy on mobile data. Phones get the still image instead, and desktops keep the video. This needs a page cache that keeps separate copies for phones.', array( 'type' => 'video_poster_only', 'label' => 'Poster only for background videos on phones', 'where' => array( 'device' => 'phone' ) ) ) );
+			$offer( self::fix( 'Show the poster instead of ' . $videos['background'] . ' background video(s) on phones', 'Background videos are heavy on mobile data. Phones get the still image instead, and desktops keep the video. This needs a page cache that keeps separate copies for phones.', array( 'type' => 'video_poster_only', 'label' => 'Poster only for background videos on phones', 'where' => array( 'device' => 'phone' ) ) ) );
 		}
 		if ( ! empty( $hints['fonts'] ) && ! $covered['preload_font'] ) {
-			$offer( self::fix( 'test', 'Fetch the main fonts early', 'Headlines often wait for their font. Fetching the first fonts early can help, but preloading the wrong one wastes data, so compare before applying.', array( 'type' => 'preload_font', 'label' => 'Preload main fonts', 'files' => array_slice( $hints['fonts'], 0, 2 ) ) ) );
+			$offer( self::fix( 'Fetch the main fonts early', 'Headlines often wait for their font. Fetching the first fonts early can help, but preloading the wrong one wastes data, so compare before applying.', array( 'type' => 'preload_font', 'label' => 'Preload main fonts', 'files' => array_slice( $hints['fonts'], 0, 2 ) ) ) );
 		}
 		$notes = array();
 		foreach ( $taken as $name => $jobs ) {
@@ -126,12 +126,13 @@ final class SSC_Speed_Suggest {
 		return array_merge( $out, $notes, self::advice( $scan ) );
 	}
 
-	private static function recipe( $level, $title, $name ) {
-		return self::fix( $level, $title, SSC_Speed_Recipes::what( $name ), array( 'type' => 'recipe', 'label' => $title, 'recipe' => $name ) );
+	private static function recipe( $title, $name ) {
+		return self::fix( $title, SSC_Speed_Recipes::what( $name ), array( 'type' => 'recipe', 'label' => $title, 'recipe' => $name ) );
 	}
 
-	private static function fix( $level, $title, $why, array $rule ) {
-		return array( 'level' => $level, 'title' => $title, 'why' => $why, 'rule' => $rule );
+	/** A fix's risk comes from the rule library, so the library and the suggestions never disagree. */
+	private static function fix( $title, $why, array $rule ) {
+		return array( 'level' => SSC_Speed_Catalog::risk( $rule ), 'title' => $title, 'why' => $why, 'rule' => $rule );
 	}
 
 	private static function advice( array $scan ) {

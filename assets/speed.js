@@ -6,7 +6,7 @@
 	var trial = false, trialIds = [], others = [], overlaps = [], types = [];
 	var rules = null, loadError = '';
 	// What is on screen: the view, the list filter and search, the chosen item and its detail pane.
-	var view = /^#(check|share|history)$/.test(location.hash) ? location.hash.slice(1) : 'rules';
+	var view = /^#(library|check|share|history)$/.test(location.hash) ? location.hash.slice(1) : 'rules';
 	var filter = 'all', query = '', selected = null, pane = 'overview', fixSig = '';
 	var viewsHost = el('div', {}), work = el('div', {});
 
@@ -23,6 +23,7 @@
 
 	function setRules(list) {
 		rules = list || [];
+		lib = null; // What the library says depends on the rules, so it is read again when next needed.
 		loadError = '';
 		ui.setStatus(rules.filter(function (r) { return r.enabled; }).length);
 	}
@@ -53,7 +54,7 @@
 	function kind(type) { return KINDS[type] || ['Other', 'gauge']; }
 
 	function detail(r) {
-		if (r.type === 'preload_image') { return r.file + (r.phone_file ? ' (phones: ' + r.phone_file + ')' : ''); }
+		if (r.type === 'preload_image') { return r.file ? r.file + (r.phone_file ? ' (phones: ' + r.phone_file + ')' : '') : ''; }
 		if (r.providers) { return r.providers.join(', ') + (r.nocookie && r.providers.indexOf('youtube') >= 0 ? ' (YouTube privacy mode)' : ''); }
 		var list = r.files || r.handles;
 		if (list) { return list.join(', ') + (r.except_pages && r.except_pages.length ? ' (not on page IDs ' + r.except_pages.join(', ') + ')' : ''); }
@@ -65,7 +66,8 @@
 	/* Rows of [label, without, with, monospace?]. The changed words are marked, like a diff. */
 	function describe(r) {
 		var rows = [], targets = r.files || r.handles;
-		function list(items) { return items.join('\n'); }
+		// A library card shows a rule before anything is picked, so its targets may not exist yet.
+		function list(items) { return items && items.length ? items.join('\n') : el('span', { class: 'absent' }, 'Chosen when you set it up'); }
 		switch (r.type) {
 			case 'preload_font':
 				rows.push(['What happens', ['Fonts start downloading ', mark('was', 'after the stylesheet that names them'), '.'], ['Fonts start downloading ', mark('now', 'straight away'), ', so headlines can show sooner.']]);
@@ -73,7 +75,7 @@
 				break;
 			case 'preload_image':
 				rows.push(['What happens', ['The main image starts ', mark('was', 'after the stylesheets that name it'), '.'], ['The main image starts ', mark('now', 'straight away, at high priority'), '.']]);
-				rows.push(['Image', el('span', { class: 'absent' }, 'Found by the browser later'), detail(r), true]);
+				rows.push(['Image', el('span', { class: 'absent' }, 'Found by the browser later'), r.file ? detail(r) : list(null), true]);
 				break;
 			case 'eager_first_image':
 				rows.push(['What happens', ['The most important image ', mark('was', 'waits for the lazy-load script'), '.'], ['The most important image ', mark('now', 'loads straight away'), '.']]);
@@ -100,7 +102,7 @@
 				rows.push(['What happens', ['Background videos ', mark('was', 'play by themselves'), '.'], ['Phones ', mark('now', 'show the poster image instead'), '.']]);
 				break;
 			case 'recipe':
-				rows.push(['What happens', ['The plugin\'s files ', mark('was', 'load as it ships them'), '.'], [mark('now', r.what || 'Files for unused features are dropped.')]]);
+				rows.push(['What happens', ['These files ', mark('was', 'load as WordPress or the plugin ships them'), '.'], [mark('now', r.what || 'Files for unused features are dropped.')]]);
 				rows.push(['Recipe', r.recipe, r.recipe, true]);
 				break;
 			default:
@@ -229,8 +231,9 @@
 
 	/* ---------- The chosen item ---------- */
 
-	function pager(shown, i) {
-		function step(d) { return function () { if (shown[i + d]) { select(shown[i + d].key); } }; }
+	function pager(shown, i, pick) {
+		pick = pick || select;
+		function step(d) { return function () { if (shown[i + d]) { pick(shown[i + d].key); } }; }
 		return el('div', { class: 'ssc-pager' }, [
 			el('span', {}, (i + 1) + ' of ' + shown.length),
 			el('button', { type: 'button', 'aria-label': 'Previous', disabled: i <= 0, on: { click: step(-1) } }, icon('left', 16)),
@@ -602,6 +605,220 @@
 		return host;
 	}
 
+	/* ---------- The library: every rule the plugin knows, and what each means for this site ---------- */
+
+	var lib = null, libLoading = false, libError = '', libFilter = null, libSelected = null, libPane = null;
+	var LIB_WORDS = { on: 'On', off: 'Off', suggested: 'Suggested', manual: 'Your files', not_needed: 'Not needed', other: 'Another plugin', unavailable: 'Not for this site', unchecked: 'Not checked' };
+	var LIB_TAGS = { on: 'on', off: 'off', suggested: 'suggested', manual: 'manual', not_needed: 'muted', other: 'muted', unavailable: 'muted', unchecked: 'muted' };
+	var LIB_ICONS = { 'Fonts and images': 'image', 'Stylesheets and scripts': 'code', 'Videos and embeds': 'play', 'Plugin clean-ups': 'puzzle' };
+	var FITS = ['on', 'off', 'suggested', 'manual'];
+	var STATES = { blocking: 'blocks first paint', during_load: 'runs while the page loads', deferred: 'deferred', delayed: 'waits for the visitor', conditional: 'some screens only' };
+
+	function loadLibrary() {
+		if (libLoading) { return; }
+		libLoading = true;
+		api('speed/library').then(function (d) {
+			lib = d;
+			libError = '';
+		}).catch(function (e) { libError = e.message; }).then(function () {
+			libLoading = false;
+			paintViews();
+			if (view === 'library' && !ui.speedTry.isRunning()) { paint(); }
+		});
+	}
+
+	function fits(it) { return FITS.indexOf(it.status) >= 0; }
+
+	function libShown() {
+		var all = lib.items;
+		if (!libFilter) { libFilter = all.some(fits) ? 'fits' : 'all'; }
+		var list = libFilter === 'fits' ? all.filter(fits) : all.slice();
+		// Grouped in the library's own order, so the list and the pager agree.
+		return [].concat.apply([], lib.groups.map(function (g) { return list.filter(function (it) { return it.group === g; }); }));
+	}
+
+	function libSelect(key) { libSelected = key; libPane = null; paint(); }
+
+	function libRail(shown) {
+		var all = lib.items, n = all.filter(fits).length;
+		var low = all.filter(function (it) { return it.status === 'suggested' && it.risk === 'low'; });
+		var chips = el('div', { class: 'ssc-chips', role: 'tablist' }, [['fits', 'Fits this site', n], ['all', 'All', all.length]].map(function (c) {
+			return el('button', { type: 'button', role: 'tab', 'aria-selected': String(libFilter === c[0]), class: libFilter === c[0] ? 'is-active' : '', on: { click: function () { libFilter = c[0]; paint(); } } }, [c[1], el('span', { class: 'n' }, c[2])]);
+		}));
+		var list = el('div', { class: 'ssc-list' }), group = null;
+		shown.forEach(function (it) {
+			if (it.group !== group) {
+				group = it.group;
+				var count = shown.filter(function (x) { return x.group === group; }).length;
+				list.appendChild(el('div', { class: 'ssc-group-head' }, [el('span', {}, group), el('span', {}, count + (count === 1 ? ' rule' : ' rules'))]));
+			}
+			list.appendChild(el('button', { type: 'button', class: 'ssc-item' + (it.key === libSelected ? ' is-selected' : ''), 'aria-current': it.key === libSelected ? 'true' : null, on: { click: function () { libSelect(it.key); } } }, [
+				icon(LIB_ICONS[it.group] || 'gauge'), el('span', { class: 't', title: it.name }, it.name), el('span', { class: 'tags' }, el('span', { class: 'ssc-tag ' + LIB_TAGS[it.status] }, LIB_WORDS[it.status]))
+			]));
+		});
+		if (!shown.length) { list.appendChild(el('p', { class: 'ssc-none' }, 'Nothing fits yet. Check a page, or look through all of them.')); }
+		var busy = ui.speedTry.isRunning() || trial;
+		return el('div', { class: 'ssc-rail' }, [
+			chips,
+			// A basket only for low-risk fixes: tested together, a riskier one would hide which rule broke a page.
+			low.length > 1 ? el('div', { class: 'toolbar' }, el('button', { type: 'button', class: 'button button-primary', disabled: busy, on: { click: function () {
+				ui.speedTry.tryRules(low.map(function (it) { return it.fix.rule; }), { label: low.length + ' low-risk fixes', auto: true, pages: ui.speedCheck.pages() }).catch(fail);
+			} } }, 'Test all ' + low.length + ' low-risk fixes')) : null,
+			list,
+			el('div', { class: 'ssc-rail-foot' }, [
+				el('p', { class: 'muted', style: 'margin:0 0 6px;width:100%' }, lib.checked.length ? 'Based on ' + lib.checked.length + ' checked page' + (lib.checked.length === 1 ? '' : 's') + ': ' + lib.checked.join(', ') + '.' : 'No page checked yet.'),
+				el('button', { type: 'button', class: 'button', on: { click: function () { go('check'); } } }, lib.checked.length ? 'Check another page' : 'Check a page')
+			])
+		]);
+	}
+
+	function libBanner(it) {
+		var names = it.rules.map(function (r) { return r.label; }).join(', ');
+		switch (it.status) {
+			case 'on': return box('good', [el('b', {}, 'On. '), 'Saved as: ' + names + '.']);
+			case 'off': return box('info', [el('b', {}, 'Saved, but off. '), names + '. Test it from Rules before turning it on.']);
+			case 'suggested': return box('info', [el('b', {}, 'Suggested for this site. '), 'Found on: ' + it.found_on.join(', ') + '. Nothing changes for visitors until you test it and turn it on.']);
+			case 'manual': return box('info', [el('b', {}, 'You can set this up. '), 'It isn\'t suggested by itself, but the pages checked have files it could work on. Pick them under "Set up", then test.']);
+			case 'other': return box('warn', [el('b', {}, 'Done by another plugin. '), it.note]);
+			case 'unavailable': return box('', [el('b', {}, 'Not for this site. '), it.note]);
+			case 'unchecked': return box('info', [el('b', {}, 'Not known yet. '), 'Check a page to find out whether this fits your site.']);
+			default: return box('', [el('b', {}, 'Not needed here. '), it.note + ' ' + it.when]);
+		}
+	}
+
+	function learn(it) {
+		var rows = [
+			['What it does', it.what],
+			['When it\'s suggested', it.when],
+			['What can go wrong', it.wrong],
+			['How to check it worked', it.check],
+			['Risk', it.risk === 'low' ? 'Low. One click tests it on real pages, and it stays on only if nothing got worse.' : 'Compare first. The test shows both versions, and you decide.']
+		];
+		return el('div', { class: 'ssc-facts' }, [].concat.apply([], rows.map(function (r) { return [el('div', {}, r[0]), el('div', {}, r[1])]; })));
+	}
+
+	function pickMeta(p) {
+		var bits = [];
+		if (p.owner) { bits.push(p.owner); }
+		if (p.bytes) { bits.push(ui.size(p.bytes)); }
+		if (p.state) { bits.push(STATES[p.state] || p.state); }
+		bits.push('seen on ' + p.pages.join(', '));
+		return bits.join(' · ');
+	}
+
+	/* Targets are picked from what the page checks found, never typed, except an image path inside uploads. */
+	function setup(it) {
+		var chosen = {}, single = it.needs === 'image', warn = el('div', {}), out = el('div', {}), path = null;
+		var byKey = {};
+		it.picks.forEach(function (p) { byKey[p.handle || p.file] = p; });
+		function picked() { return Object.keys(chosen).filter(function (k) { return chosen[k]; }); }
+		var inputs = [];
+		var rows = it.picks.map(function (p) {
+			var k = p.handle || p.file;
+			var input = el('input', { type: single ? 'radio' : 'checkbox', name: 'ssc-pick-' + it.key, on: { change: function (e) {
+				if (single) { chosen = {}; if (path) { path.value = ''; } }
+				chosen[k] = e.target.checked;
+				refresh();
+			} } });
+			inputs.push(input);
+			return el('label', { class: 'ssc-opt' }, [input, el('span', {}, [
+				el('b', { style: 'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px' }, p.label),
+				el('span', { class: 'muted' }, pickMeta(p)),
+				p.caution ? el('span', { class: 'ssc-opt-note' }, p.caution) : null,
+				p.note ? el('span', { class: 'ssc-opt-note' }, p.note) : null
+			]), el('span', {})]);
+		});
+		if (single) {
+			path = el('input', { type: 'text', class: 'regular-text', placeholder: '2026/05/hero.webp', 'aria-label': 'Image path inside uploads', on: { input: function () {
+				chosen = {};
+				inputs.forEach(function (i) { i.checked = false; });
+				refresh();
+			} } });
+		}
+		var run = el('button', { type: 'button', class: 'button button-primary', disabled: true, on: { click: start } }, 'Test and compare');
+		function refresh() {
+			var keys = picked();
+			run.disabled = !keys.length && !(path && path.value.trim());
+			warn.textContent = '';
+			if (it.needs === 'fonts' && keys.length > 2) { warn.appendChild(box('warn', 'More than two fonts often delays the first paint instead of speeding it up. Pick the ones used at the top of the page.')); }
+			if (keys.some(function (k) { return byKey[k] && byKey[k].caution; })) { warn.appendChild(box('warn', 'You picked something marked with a caution. The test still runs, but compare both versions carefully before turning it on.')); }
+		}
+		function start() {
+			var keys = picked(), rule;
+			if (it.needs === 'fonts') { rule = { type: 'preload_font', label: 'Preload fonts: ' + keys.map(function (k) { return byKey[k].label; }).join(', '), files: keys }; }
+			else if (it.needs === 'image') { var file = keys[0] || path.value.trim(); rule = { type: 'preload_image', label: 'Preload main image: ' + file.split('/').pop(), file: file }; }
+			else if (it.needs === 'styles') { rule = { type: 'defer_style', label: 'Defer ' + keys.join(', '), handles: keys }; }
+			else { rule = { type: 'delay_script', label: 'Delay ' + keys.join(', '), handles: keys }; }
+			out.textContent = '';
+			ui.speedTry.tryRules([rule], { label: rule.label, auto: false, pages: ui.speedCheck.pages() }).catch(function (e) { out.appendChild(box('bad', e.message)); });
+		}
+		var intro = { fonts: 'Font files from your uploads folder that the pages checked use.', image: 'Background images found at the top of the pages checked, or a path inside your uploads folder.', styles: 'Stylesheets that block the first paint on the pages checked.', scripts: 'Scripts on the pages checked.' }[it.needs];
+		return el('div', {}, [
+			el('p', { class: 'muted', style: 'margin-top:0' }, intro),
+			rows.length ? el('div', { class: 'ssc-opts' }, rows) : box('info', it.needs === 'fonts' ? 'No font files from your uploads folder on the pages checked. Fonts from Google or the theme folder can\'t be preloaded by this rule.' : 'Nothing to pick on the pages checked. Check another page first.'),
+			path ? el('p', {}, el('label', {}, ['Or a path inside uploads: ', path])) : null,
+			warn,
+			out,
+			el('div', { class: 'toolbar' }, [run, el('span', { class: 'muted' }, 'Added switched off, then tested on real pages. You decide after seeing both versions.')])
+		]);
+	}
+
+	function libDetail(it, shown, i) {
+		var busy = ui.speedTry.isRunning() || trial;
+		var canSet = it.needs && (it.status === 'manual' || (it.status === 'not_needed' && it.needs === 'image') || (it.status === 'suggested' && it.picks.length));
+		var panesList = [['learn', 'Learn'], ['compare', 'Without / With']].concat(canSet ? [['setup', 'Set up']] : []);
+		if (!libPane || !panesList.some(function (p) { return p[0] === libPane; })) { libPane = it.status === 'manual' ? 'setup' : 'learn'; }
+		// The card's own description goes along, so the comparison says what this rule does.
+		var sample = Object.assign({ what: it.what }, (it.fix && it.fix.rule) || it.template || { type: it.key.indexOf('recipe:') === 0 ? 'recipe' : it.key, recipe: it.key.split(':')[1] });
+		var body = libPane === 'setup' ? setup(it) : libPane === 'compare' ? compare(sample, it.status === 'suggested' ? 'As suggested for this site' : 'What visitors would get') : learn(it);
+		var actions = [];
+		if (it.status === 'suggested') {
+			actions.push(el('button', { type: 'button', class: 'button button-primary', disabled: busy, on: { click: function () { tryFix(it.fix); } } }, it.risk === 'low' ? 'Test and turn on' : 'Test and compare'));
+		}
+		if (it.status === 'on' || it.status === 'off') {
+			actions.push(el('button', { type: 'button', class: 'button button-primary', on: { click: function () { selected = it.rules[0].id; filter = 'all'; query = ''; pane = 'overview'; go('rules'); } } }, 'Open in Rules'));
+		}
+		if (it.template && (it.status === 'not_needed' || it.status === 'unchecked')) {
+			actions.push(el('button', { type: 'button', class: 'button', disabled: busy, on: { click: function () {
+				api('speed/import', 'POST', { rules: [it.template], from: 'library' }).then(function (d) {
+					setRules(d.rules);
+					selected = d.ids[0];
+					filter = 'all';
+					setView('rules');
+					render(box('good', 'Added, switched off: ' + it.name + '. Use "Test first" to try it on real pages.'));
+				}).catch(fail);
+			} } }, 'Add it switched off'));
+		}
+		if (it.status === 'unchecked') {
+			actions.push(el('button', { type: 'button', class: 'button', on: { click: function () { go('check'); } } }, 'Check a page'));
+		}
+		return el('div', { class: 'ssc-detail' }, [
+			el('div', { class: 'ssc-crumb' }, 'Library / ' + it.group),
+			el('div', { class: 'ssc-title-row' }, [el('h2', {}, it.name), pager(shown, i, libSelect)]),
+			libBanner(it),
+			el('p', {}, [it.why, ' ', el('span', { class: 'ssc-tag ' + (it.risk === 'low' ? 'on' : 'testing') }, it.risk === 'low' ? 'low risk' : 'compare first')]),
+			el('div', { class: 'ssc-seg is-small', role: 'tablist' }, panesList.map(function (p) {
+				return el('button', { type: 'button', role: 'tab', 'aria-selected': String(libPane === p[0]), class: libPane === p[0] ? 'is-active' : '', on: { click: function () { libPane = p[0]; paint(); } } }, p[1]);
+			})),
+			body,
+			actions.length && libPane !== 'setup' ? el('div', { class: 'ssc-detail-actions' }, actions) : null
+		]);
+	}
+
+	function libraryView() {
+		if (!lib) {
+			loadLibrary();
+			return libError ? box('bad', [libError + ' ', el('button', { type: 'button', class: 'button', on: { click: function () { libError = ''; loadLibrary(); } } }, 'Try again')]) : el('p', { class: 'ssc-loading' }, 'Loading the library…');
+		}
+		var shown = libShown(), keys = shown.map(function (it) { return it.key; });
+		if (keys.indexOf(libSelected) < 0) { libSelected = keys[0] || null; libPane = null; }
+		var i = keys.indexOf(libSelected);
+		return el('div', {}, [
+			el('p', { class: 'muted', style: 'margin:0 0 12px' }, 'Every speed rule this plugin knows, what it does, and whether your site needs it. A rule that fits is suggested and tested before it goes live. Nothing here turns on by itself.'),
+			el('div', { class: 'ssc-work' }, [libRail(shown), i < 0 ? el('div', { class: 'ssc-detail' }, el('p', { class: 'muted' }, 'Nothing to show for this filter.')) : libDetail(shown[i], shown, i)])
+		]);
+	}
+
 	/* ---------- Drawing ---------- */
 
 	function setView(v) {
@@ -619,6 +836,7 @@
 		var n = rules ? rules.length : 0, s = ui.speedCheck.fixes().length;
 		var list = [
 			['rules', 'list', 'Rules', n || s ? el('span', { class: 'n' }, n && s ? n + ' · ' + s + ' suggested' : s ? s + ' suggested' : n) : null],
+			['library', 'book', 'Library', lib ? el('span', { class: 'n' }, lib.items.filter(fits).length + ' of ' + lib.items.length + ' fit') : null],
 			['check', 'gauge', 'Check a page', null],
 			['share', 'share', 'Import or share', null],
 			['history', 'clock', 'History', null]
@@ -635,6 +853,7 @@
 		if (view === 'check') { work.appendChild(ui.speedCheck.host); return; }
 		if (view === 'share') { work.appendChild(profileCard()); return; }
 		if (view === 'history') { work.appendChild(historyView()); return; }
+		if (view === 'library') { work.appendChild(libraryView()); return; }
 		work.appendChild(workbench());
 		var o = othersBox();
 		if (o) { work.appendChild(o); }
@@ -649,7 +868,7 @@
 	}
 
 	function load(note) {
-		return api('speed').then(function (d) { keep(d); render(note); }).catch(function (e) {
+		return api('speed').then(function (d) { keep(d); render(note); loadLibrary(); }).catch(function (e) {
 			if (rules === null) { loadError = e.message; }
 			fail(e);
 		});
@@ -661,6 +880,8 @@
 		var sig = JSON.stringify(ui.speedCheck.fixes().map(function (f) { return f.title; })) + ui.speedCheck.page().url;
 		if (sig === fixSig) { return; }
 		fixSig = sig;
+		lib = null;
+		loadLibrary();
 		paintViews();
 		if (view === 'rules' && !ui.speedTry.isRunning()) { paint(); }
 	};

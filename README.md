@@ -115,6 +115,20 @@ The **Rules** view lists every rule, grouped by kind, and the fixes the last pag
 
 Rules are saved per site, so copy them to another site with **Import or share**.
 
+### Rule library
+
+The **Library** view lists all 13 speed rules the plugin knows, grouped like the rule list. For each one it explains what the rule does, when it is suggested, what can go wrong, how to tell it worked, and how risky it is, with a Without / With comparison.
+
+Each rule also says what it means for your site, based on the pages you have checked:
+
+- **On** or **Off:** the site already has this rule. **Open in Rules** goes to it.
+- **Suggested:** a checked page needs it. **Test and turn on** (low risk) or **Test and compare** runs the usual test on real pages.
+- **Your files:** not suggested by itself, but the checked pages have stylesheets, scripts, fonts or images it could work on. Pick them under **Set up**, never by typing names. Picks that usually break a page, such as the theme's main stylesheet, jQuery or the theme's script, carry a caution.
+- **Another plugin:** a speed plugin already does this job, so it isn't needed twice.
+- **Not needed:** none of the checked pages needs it, with the reason. **Add it switched off** keeps it for later.
+
+Nothing in the library turns on by itself. Several low-risk suggestions can be tested together; anything riskier is tested on its own, so a problem always points to one rule.
+
 ### Rule history
 
 Every change to the speed rules is kept as a numbered version in the **History** view: what changed, who changed it and when, and which rules were on. **Restore** puts every rule back exactly as it was in that version, on or off, and the restore is recorded too. The last 30 versions are kept. A test that ends with the rule kept shows as one version, "Turned on after testing", and one that runs out of time is undone by "Automatic".
