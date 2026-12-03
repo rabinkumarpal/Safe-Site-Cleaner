@@ -368,3 +368,13 @@
 .ssc input[type=checkbox]:checked { background:var(--accent); border-color:var(--accent); }
 .ssc .ssc-opt > span:empty { display:none; }
 .ssc input[type=file] { max-width:100%; }
+
+/* Test reports */
+.ssc .ssc-report-head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:4px; }
+.ssc .ssc-report-head b { font-size:14px; }
+.ssc .ssc-report-head .muted { font-size:12.5px; }
+.ssc .ssc-report.is-focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+.ssc .ssc-report .ssc-version-rules { margin-top:8px; }
+.ssc .ssc-share { border-top:1px solid var(--line-2); padding-top:12px; }
+.ssc .ssc-share pre.ssc-json { max-height:320px; }
+.ssc .fix .why.problem { color:var(--bad); }

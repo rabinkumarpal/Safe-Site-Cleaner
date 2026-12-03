@@ -36,6 +36,10 @@ final class SSC_Rest {
 			array( 'speed/keep', 'POST', 'speed_keep' ),
 			array( 'speed/undo', 'POST', 'speed_undo' ),
 			array( 'speed/library', 'GET', 'speed_library' ),
+			array( 'speed/report', 'POST', 'speed_report' ),
+			array( 'speed/reports', 'GET', 'speed_reports' ),
+			array( 'speed/report-share', 'GET', 'speed_report_share' ),
+			array( 'speed/report-delete', 'POST', 'speed_report_delete' ),
 			array( 'speed/history', 'GET', 'speed_history' ),
 			array( 'speed/history-restore', 'POST', 'speed_history_restore' ),
 			array( 'seen-version', 'POST', 'seen_version' ),
@@ -48,6 +52,7 @@ final class SSC_Rest {
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-psi.php';
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-results.php';
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-catalog.php';
+		require_once SSC_DIR . 'includes/speed/class-ssc-speed-reports.php';
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-suggest.php';
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-profile.php';
 		require_once SSC_DIR . 'includes/speed/class-ssc-speed-others.php';
@@ -143,6 +148,7 @@ final class SSC_Rest {
 			'overlaps'  => SSC_Speed_Others::overlaps(),
 			'cleared'   => SSC_Store::$cleared,
 			'types'     => SSC_Speed_Where::type_options(),
+			'reports'   => count( SSC_Speed_Reports::view() ),
 		);
 	}
 
@@ -287,12 +293,37 @@ final class SSC_Rest {
 		}
 		// A test adds rules this way, off, and removes them again if the test isn't kept. The library
 		// can also add a rule switched off, to be tried later.
-		$done = SSC_Speed_Rules::import( $rows, 'library' === $r->get_param( 'from' ) ? 'Added from the library, off: %1$s' : 'Added for testing, off: %1$s' );
+		// A rule the site already has is tested as it is, never replaced, so a test can't switch it off.
+		$done = SSC_Speed_Rules::import( $rows, 'library' === $r->get_param( 'from' ) ? 'Added from the library, off: %1$s' : 'Added for testing, off: %1$s', false );
 		return array( 'imported' => count( $done['ids'] ), 'ids' => $done['ids'], 'created' => $done['created'], 'rules' => SSC_Speed_Rules::view() );
 	}
 
 	private static function speed_library( WP_REST_Request $r ) {
 		return SSC_Speed_Catalog::view();
+	}
+
+	/** Records a test that found problems, or updates how it ended. */
+	private static function speed_report( WP_REST_Request $r ) {
+		$in = (array) $r->get_json_params();
+		return array( 'id' => SSC_Speed_Reports::record( $in ), 'count' => count( SSC_Speed_Reports::view() ) );
+	}
+
+	private static function speed_reports( WP_REST_Request $r ) {
+		return array( 'reports' => SSC_Speed_Reports::view(), 'keep' => SSC_Speed_Reports::KEEP );
+	}
+
+	/** The report as it would be shared. Only the owner copies or downloads it; nothing is sent anywhere. */
+	private static function speed_report_share( WP_REST_Request $r ) {
+		return SSC_Speed_Reports::share( (string) $r->get_param( 'id' ), '1' === (string) $r->get_param( 'site' ) );
+	}
+
+	private static function speed_report_delete( WP_REST_Request $r ) {
+		if ( 'all' === $r->get_param( 'id' ) ) {
+			SSC_Speed_Reports::clear();
+		} else {
+			SSC_Speed_Reports::delete( (string) $r->get_param( 'id' ) );
+		}
+		return self::speed_reports( $r );
 	}
 
 	private static function speed_history( WP_REST_Request $r ) {
@@ -333,7 +364,7 @@ final class SSC_Rest {
 		return array(
 			'url'   => $url,
 			'page'  => $page,
-			'fixes' => ! empty( $page['assets'] ) ? SSC_Speed_Suggest::build( $page['assets'], $page['psi']['mobile']['lcp'] ?? ( $page['psi']['desktop']['lcp'] ?? null ) ) : array(),
+			'fixes' => ! empty( $page['assets'] ) ? array_map( array( 'SSC_Speed_Reports', 'mark' ), SSC_Speed_Suggest::build( $page['assets'], $page['psi']['mobile']['lcp'] ?? ( $page['psi']['desktop']['lcp'] ?? null ) ) ) : array(),
 		);
 	}
 

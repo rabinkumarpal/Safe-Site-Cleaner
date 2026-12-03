@@ -362,7 +362,7 @@ final class SSC_Speed_Catalog {
 				if ( ! empty( $fix['rule'] ) ) {
 					$k = self::key( $fix['rule'] );
 					if ( ! isset( $sugg[ $k ] ) ) {
-						$sugg[ $k ] = array( 'fix' => $fix, 'pages' => array() );
+						$sugg[ $k ] = array( 'fix' => class_exists( 'SSC_Speed_Reports' ) ? SSC_Speed_Reports::mark( $fix ) : $fix, 'pages' => array() );
 					}
 					$sugg[ $k ]['pages'][] = $c['label'];
 				}
@@ -390,7 +390,7 @@ final class SSC_Speed_Catalog {
 				'wrong'    => $item['wrong'],
 				'check'    => $item['check'],
 				'template' => $item['template'] ?? null,
-				'rules'    => array_map( static function ( $r ) { return array( 'id' => $r['id'], 'label' => $r['label'], 'enabled' => ! empty( $r['enabled'] ) ); }, $mine ),
+				'rules'    => array_map( static function ( $r ) { return array( 'id' => $r['id'], 'label' => $r['label'], 'enabled' => ! empty( $r['enabled'] ), 'failed' => $r['failed'] ?? null ); }, $mine ),
 				'fix'      => $sugg[ $key ]['fix'] ?? null,
 				'found_on' => $sugg[ $key ]['pages'] ?? array(),
 				'picks'    => $item['needs'] ? $picks[ $item['needs'] ] : array(),

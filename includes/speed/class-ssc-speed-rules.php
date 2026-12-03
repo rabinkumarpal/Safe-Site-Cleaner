@@ -149,10 +149,11 @@ final class SSC_Speed_Rules {
 	 * Adds rules, replacing any with the same target. Nothing is saved if any row is invalid.
 	 *
 	 * @param array       $rows Raw rules.
-	 * @param string|null $note What to call the change in the rule history. By default it names the rules.
+	 * @param string|null $note    What to call the change in the rule history. By default it names the rules.
+	 * @param bool        $replace False keeps a rule the site already has as it is.
 	 * @return array IDs imported, and which of them are new.
 	 */
-	public static function import( array $rows, $note = null ) {
+	public static function import( array $rows, $note = null, $replace = true ) {
 		$by_id = array();
 		foreach ( self::all() as $r ) {
 			$by_id[ $r['id'] ] = $r;
@@ -171,6 +172,8 @@ final class SSC_Speed_Rules {
 			$ids[] = $rule['id'];
 			if ( ! isset( $by_id[ $rule['id'] ] ) ) {
 				$created[] = $rule['id'];
+			} elseif ( ! $replace ) {
+				continue;
 			}
 			$by_id[ $rule['id'] ] = $rule;
 		}
@@ -277,6 +280,7 @@ final class SSC_Speed_Rules {
 				$r['problem']    = self::problem( $r );
 				$r['where_text'] = SSC_Speed_Where::describe( $r['where'] ?? null );
 				$r['where_note'] = 'all' !== ( $r['where']['device'] ?? 'all' ) ? 'Phone or desktop rules only work if your page cache keeps separate copies for phones. Otherwise one cached copy is shown on every device. Check your cache plugin\'s mobile setting.' : '';
+				$r['failed']     = class_exists( 'SSC_Speed_Reports' ) ? SSC_Speed_Reports::last_failure( $r['id'] ) : null;
 				return $r;
 			},
 			self::all()

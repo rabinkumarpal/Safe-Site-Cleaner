@@ -207,7 +207,8 @@ final class SSC_Speed_Suggest {
 	/** What enabled rules already handle. */
 	private static function covered() {
 		$c = array( 'preload_image' => false, 'eager_first_image' => false, 'recipes' => array(), 'preload_font' => false, 'handles' => array(), 'lazy_iframes' => false, 'video_facade' => false, 'video_preload' => false, 'video_poster_only' => false, 'font_display' => false, 'preconnect' => false, 'dedupe_files' => false, 'delay_tracking' => false );
-		foreach ( SSC_Speed_Rules::enabled() as $r ) {
+		// On or off: a rule that exists is in the rule list, so suggesting it again would show it twice.
+		foreach ( SSC_Speed_Rules::all() as $r ) {
 			if ( isset( $c[ $r['type'] ] ) ) {
 				$c[ $r['type'] ] = true;
 			}

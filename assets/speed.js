@@ -6,7 +6,8 @@
 	var trial = false, trialIds = [], others = [], overlaps = [], types = [];
 	var rules = null, loadError = '';
 	// What is on screen: the view, the list filter and search, the chosen item and its detail pane.
-	var view = /^#(library|check|share|history)$/.test(location.hash) ? location.hash.slice(1) : 'rules';
+	var view = /^#(library|check|share|history|reports)$/.test(location.hash) ? location.hash.slice(1) : 'rules';
+	var reportCount = 0, reportFocus = null;
 	var filter = 'all', query = '', selected = null, pane = 'overview', fixSig = '';
 	var viewsHost = el('div', {}), work = el('div', {});
 
@@ -18,6 +19,7 @@
 		others = d.others || [];
 		overlaps = d.overlaps || [];
 		types = d.types || types;
+		reportCount = d.reports || 0;
 		setRules(d.rules);
 	}
 
@@ -190,10 +192,10 @@
 
 	function entries() {
 		var list = (rules || []).map(function (r) {
-			return { key: r.id, rule: r, type: r.type, label: r.label, status: statusOf(r), problem: !!r.problem, text: [r.label, r.what, detail(r)].join(' ') };
+			return { key: r.id, rule: r, type: r.type, label: r.label, status: statusOf(r), problem: !!r.problem, failed: r.failed, text: [r.label, r.what, detail(r)].join(' ') };
 		});
 		ui.speedCheck.fixes().forEach(function (f, i) {
-			list.push({ key: 'fix:' + i + ':' + f.rule.type, fix: f, type: f.rule.type, label: f.title, status: 'suggested', problem: false, text: [f.title, f.why, detail(f.rule)].join(' ') });
+			list.push({ key: 'fix:' + i + ':' + f.rule.type, fix: f, type: f.rule.type, label: f.title, status: 'suggested', problem: false, failed: f.failed, text: [f.title, f.why, detail(f.rule)].join(' ') });
 		});
 		return list;
 	}
@@ -225,6 +227,7 @@
 	function tags(e) {
 		return el('span', { class: 'tags' }, [
 			e.problem ? el('span', { class: 'ssc-tag problem' }, 'Problem') : null,
+			e.failed && !e.problem ? el('span', { class: 'ssc-tag problem', title: e.failed.problem }, 'Failed here') : null,
 			el('span', { class: 'ssc-tag ' + e.status }, TAG_WORDS[e.status])
 		]);
 	}
@@ -313,6 +316,19 @@
 		];
 	}
 
+	function failedBox(failed, rule) {
+		if (!failed) { return null; }
+		var parts = rule && ui.speedTry.splittable(rule);
+		return box('warn', [
+			el('b', {}, 'Failed on this site on ' + new Date(failed.at * 1000).toLocaleDateString() + '. '),
+			failed.problem ? failed.problem + ' ' : '',
+			el('a', { href: '#reports', on: { click: function (ev) { ev.preventDefault(); reportFocus = failed.report; go('reports'); } } }, 'See the report'),
+			parts && !ui.speedTry.isRunning() ? el('div', { class: 'toolbar' }, el('button', { type: 'button', class: 'button', on: { click: function () {
+				ui.speedTry.findCulprit(rule, { pages: ui.speedCheck.pages(), reportId: failed.report });
+			} } }, 'Find which part causes it')) : null
+		]);
+	}
+
 	function ruleDetail(e, shown, i) {
 		var r = e.rule, running = ui.speedTry.isRunning();
 		var loggedInOnly = r.where && r.where.visitor === 'logged_in';
@@ -347,6 +363,7 @@
 			el('div', { class: 'ssc-crumb' }, 'Speed rules / ' + kind(r.type)[0]),
 			el('div', { class: 'ssc-title-row' }, [el('h2', {}, r.label), pager(shown, i)]),
 			banner,
+			failedBox(r.failed, r),
 			r.problem ? box('bad', [el('b', {}, 'Problem. '), r.problem]) : null,
 			r.where_note ? box('warn', r.where_note) : null,
 			panes([['overview', 'Overview'], ['where', 'Where it applies'], ['details', 'Technical details']]),
@@ -369,6 +386,7 @@
 			el('div', { class: 'ssc-crumb' }, 'Suggested / ' + page.label),
 			el('div', { class: 'ssc-title-row' }, [el('h2', {}, f.title), pager(shown, i)]),
 			box('info', [el('b', {}, 'Suggested, not applied yet. '), 'The page check found this. It becomes a rule, and shows as On, only after you test it and turn it on. Nothing changes for visitors until then.']),
+			failedBox(f.failed, f.rule),
 			el('p', {}, [f.why, ' ', el('span', { class: 'ssc-tag ' + (low ? 'on' : 'testing') }, low ? 'low risk' : 'compare first')]),
 			panes([['overview', 'Overview'], ['details', 'Technical details']]),
 			body,
@@ -428,7 +446,7 @@
 	function testRule(r) {
 		api('speed/test-pages', 'POST', { ids: [r.id], chosen: ui.speedCheck.chosen() }).then(function (t) {
 			if (!t.pages.length) { render(box('bad', t.reason)); return; }
-			ui.speedTry.test({ ids: [r.id], label: r.label, pages: t.pages, device: t.device });
+			ui.speedTry.test({ ids: [r.id], rules: [r], label: r.label, pages: t.pages, device: t.device });
 		}).catch(fail);
 	}
 
@@ -796,7 +814,7 @@
 					return;
 				}
 				if (ui.onRulesAdded) { ui.onRulesAdded(d.ids); }
-				ui.speedTry.test({ ids: d.ids, created: d.created, label: rule.label, pages: t.pages, device: t.device });
+				ui.speedTry.test({ ids: d.ids, created: d.created, rules: [rule], label: rule.label, pages: t.pages, device: t.device });
 			});
 		}).catch(function (e) { out.textContent = ''; out.appendChild(box('bad', e.message)); });
 	}
@@ -1034,6 +1052,7 @@
 			el('div', { class: 'ssc-crumb' }, 'Library / ' + it.group),
 			el('div', { class: 'ssc-title-row' }, [el('h2', {}, it.name), pager(shown, i, libSelect)]),
 			libBanner(it),
+			failedBox((it.fix && it.fix.failed) || (it.rules.filter(function (r) { return r.failed; })[0] || {}).failed, it.fix ? it.fix.rule : null),
 			el('p', {}, [it.why, ' ', el('span', { class: 'ssc-tag ' + (it.risk === 'low' ? 'on' : 'testing') }, it.risk === 'low' ? 'low risk' : 'compare first')]),
 			el('div', { class: 'ssc-seg is-small', role: 'tablist' }, panesList.map(function (p) {
 				return el('button', { type: 'button', role: 'tab', 'aria-selected': String(libPane === p[0]), class: libPane === p[0] ? 'is-active' : '', on: { click: function () { libPane = p[0]; paint(); } } }, p[1]);
@@ -1065,6 +1084,119 @@
 		]);
 	}
 
+	/* ---------- Test reports: what went wrong when a rule was tested ---------- */
+
+	var OUTCOME_TAGS = { problems_found: 'testing', left_off: 'testing', turned_on_anyway: 'testing', undone_automatically: 'problem', stopped: 'off' };
+
+	ui.onReport = function (count) { reportCount = count; paintViews(); };
+
+	function sharePane(r) {
+		var withSite = el('input', { type: 'checkbox' });
+		var pre = el('pre', { class: 'ssc-json', tabindex: '0' }, 'Loading…');
+		var msg = el('span', { class: 'muted', role: 'status' }), text = '';
+		function load() {
+			api('speed/report-share?id=' + encodeURIComponent(r.id) + '&site=' + (withSite.checked ? 1 : 0)).then(function (d) {
+				text = JSON.stringify(d, null, 2);
+				pre.textContent = text;
+			}).catch(function (e) { pre.textContent = e.message; });
+		}
+		withSite.addEventListener('change', load);
+		load();
+		return el('div', { class: 'section ssc-share' }, [
+			el('h3', {}, 'Share this report'),
+			el('p', { class: 'muted' }, 'This is exactly what you copy or download; nothing is sent anywhere. This site\'s address, page addresses and your name are left out unless you include the address. Send it to the plugin\'s author by email, or attach it to a support request.'),
+			el('label', {}, [withSite, ' Include this site\'s address and page addresses']),
+			pre,
+			el('div', { class: 'toolbar' }, [
+				el('button', { type: 'button', class: 'button button-primary', on: { click: function () {
+					(navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { msg.textContent = 'Copied.'; }, function () {
+						var range = document.createRange();
+						range.selectNodeContents(pre);
+						getSelection().removeAllRanges();
+						getSelection().addRange(range);
+						msg.textContent = 'Selected. Press Ctrl+C or Cmd+C to copy.';
+					});
+				} } }, 'Copy'),
+				el('button', { type: 'button', class: 'button', on: { click: function () {
+					var link = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: 'ssc-test-report-' + r.id + '.json' });
+					document.body.appendChild(link);
+					link.click();
+					link.remove();
+					setTimeout(function () { URL.revokeObjectURL(link.href); }, 2000);
+					msg.textContent = 'Downloaded.';
+				} } }, 'Download'),
+				msg
+			])
+		]);
+	}
+
+	function reportCard(r) {
+		var rule = r.rules[0], shareHost = el('div', {}), parts = rule && ui.speedTry.splittable(rule);
+		var site = r.site || {};
+		var cell = function (m, k) { return m && m[k] !== undefined && m[k] !== null ? String(m[k]) : '—'; };
+		return el('div', { class: 'card ssc-report', 'data-report': r.id }, [
+			el('div', { class: 'ssc-report-head' }, [
+				el('span', { class: 'ssc-tag ' + (OUTCOME_TAGS[r.outcome] || 'off') }, r.outcome_text),
+				el('b', {}, r.label),
+				el('span', { class: 'muted' }, when(r.at) + (r.by ? ' · ' + r.by : '') + (r.device ? ' · as a ' + r.device : ''))
+			]),
+			r.problems.length ? el('ul', { class: 'list' }, r.problems.slice(0, 8).map(function (p) { return el('li', {}, p); })) : null,
+			r.notes.length ? el('ul', { class: 'list muted' }, r.notes.slice(0, 4).map(function (n) { return el('li', {}, n); })) : null,
+			r.culprits.length ? el('div', { class: 'section' }, [el('h3', {}, 'Each part on its own'), el('ul', { class: 'list' }, r.culprits.map(function (c) {
+				return el('li', {}, [el('b', {}, c.target + ': '), c.problems.length ? c.problems.join(' ') : c.unmeasured ? 'not measured.' : 'no problems.']);
+			}))]) : null,
+			r.pages.length ? el('details', { class: 'ssc-version-rules' }, [el('summary', {}, 'Numbers for ' + r.pages.length + ' page' + (r.pages.length === 1 ? '' : 's')), el('div', { class: 'scroll' }, el('table', { class: 'widefat striped data' }, [
+				el('thead', {}, el('tr', {}, [el('th', {}, 'Page'), el('th', { class: 'num' }, 'Main content (ms)'), el('th', { class: 'num' }, 'Blocking files'), el('th', { class: 'num' }, 'Requests'), el('th', { class: 'num' }, 'Script errors')])),
+				el('tbody', {}, r.pages.map(function (p) {
+					return el('tr', {}, [el('td', {}, p.path), el('td', { class: 'num' }, cell(p.before, 'lcp') + ' → ' + cell(p.after, 'lcp')), el('td', { class: 'num' }, cell(p.before, 'blocking') + ' → ' + cell(p.after, 'blocking')), el('td', { class: 'num' }, cell(p.before, 'requests') + ' → ' + cell(p.after, 'requests')), el('td', { class: 'num' }, cell(p.before, 'errors') + ' → ' + cell(p.after, 'errors'))]);
+				}))
+			]))]) : null,
+			el('details', { class: 'ssc-version-rules' }, [el('summary', {}, 'Site setup'), el('div', { class: 'ssc-facts', style: 'margin-top:8px' }, [].concat.apply([], [
+				['Plugin version', site.plugin], ['WordPress', site.wordpress], ['PHP', site.php], ['Server', site.server || '—'], ['Theme', site.theme],
+				['Speed plugins', (site.speed_plugins || []).join(', ') || 'None'], ['Page cache', site.page_cache || 'None found'],
+				['Active plugins', el('code', {}, (site.plugins || []).join(', '))]
+			].map(function (f) { return [el('div', {}, f[0]), el('div', {}, f[1])]; })))]),
+			shareHost,
+			el('div', { class: 'toolbar' }, [
+				parts && !r.culprits.length && !ui.speedTry.isRunning() ? el('button', { type: 'button', class: 'button', on: { click: function () {
+					ui.speedTry.findCulprit(rule, { pages: ui.speedCheck.pages(), device: r.device || null, reportId: r.id });
+				} } }, 'Find which part causes it') : null,
+				el('button', { type: 'button', class: 'button', on: { click: function (ev) {
+					if (shareHost.firstChild) { shareHost.textContent = ''; ev.target.textContent = 'Share…'; return; }
+					shareHost.appendChild(sharePane(r));
+					ev.target.textContent = 'Hide sharing';
+				} } }, 'Share…'),
+				el('span', { class: 'spacer', style: 'flex:1' }),
+				el('button', { type: 'button', class: 'button-link button-link-delete', on: { click: function () {
+					if (window.confirm('Delete this report?')) { api('speed/report-delete', 'POST', { id: r.id }).then(function (d) { reportCount = d.reports.length; paintViews(); paint(); }).catch(fail); }
+				} } }, 'Delete')
+			])
+		]);
+	}
+
+	function reportsView() {
+		var host = el('div', {}, el('p', { class: 'ssc-loading' }, 'Loading reports…'));
+		api('speed/reports').then(function (d) {
+			reportCount = d.reports.length;
+			paintViews();
+			host.textContent = '';
+			host.appendChild(el('div', { class: 'card' }, [
+				el('h2', {}, 'Test reports'),
+				el('p', { class: 'muted' }, 'When a test finds a problem, what went wrong is kept here: the rule, the pages, the numbers and this site\'s setup. The plugin uses it to warn that a rule failed here before. To help improve the plugin, share a report with its author: copy or download it and send it yourself. Nothing is sent anywhere by itself. The last ' + d.keep + ' are kept.'),
+				d.reports.length ? el('div', { class: 'toolbar' }, el('button', { type: 'button', class: 'button-link button-link-delete', on: { click: function () {
+					if (window.confirm('Delete all ' + d.reports.length + ' reports? The plugin then also forgets which rules failed here.')) { api('speed/report-delete', 'POST', { id: 'all' }).then(function () { reportCount = 0; paintViews(); paint(); }).catch(fail); }
+				} } }, 'Delete all reports')) : box('info', 'No problems recorded yet. When a test finds one, its details are kept here.')
+			]));
+			d.reports.forEach(function (r) { host.appendChild(reportCard(r)); });
+			if (reportFocus) {
+				var target = host.querySelector('[data-report="' + reportFocus + '"]');
+				if (target) { target.classList.add('is-focus'); target.scrollIntoView({ block: 'start' }); }
+				reportFocus = null;
+			}
+		}).catch(function (e) { host.textContent = ''; host.appendChild(box('bad', e.message)); });
+		return host;
+	}
+
 	/* ---------- Drawing ---------- */
 
 	function setView(v) {
@@ -1085,7 +1217,8 @@
 			['library', 'book', 'Library', lib ? el('span', { class: 'n' }, lib.items.filter(fits).length + ' fit') : null],
 			['check', 'gauge', 'Check a page', null],
 			['share', 'share', 'Import or share', null],
-			['history', 'clock', 'History', null]
+			['history', 'clock', 'History', null],
+			['reports', 'alert', 'Test reports', reportCount ? el('span', { class: 'n' }, reportCount) : null]
 		];
 		viewsHost.textContent = '';
 		viewsHost.appendChild(el('div', { class: 'ssc-views' }, el('div', { class: 'ssc-seg', role: 'tablist' }, list.map(function (v) {
@@ -1100,6 +1233,7 @@
 		if (view === 'share') { work.appendChild(profileCard()); return; }
 		if (view === 'history') { work.appendChild(historyView()); return; }
 		if (view === 'library') { work.appendChild(libraryView()); return; }
+		if (view === 'reports') { work.appendChild(reportsView()); return; }
 		work.appendChild(workbench());
 		var o = othersBox();
 		if (o) { work.appendChild(o); }

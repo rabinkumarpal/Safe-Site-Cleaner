@@ -230,7 +230,8 @@
 			low.length ? el('div', { class: 'toolbar' }, el('button', { class: 'button button-primary', disabled: disabled, on: { click: function () { run(low, low.length === 1 ? low[0].title : low.length + ' low-risk fixes', true); } } }, low.length === 1 ? 'Apply the low-risk fix' : 'Apply ' + low.length + ' low-risk fixes')) : null
 		].concat(act.map(function (f) {
 			return el('div', { class: 'fix' }, [
-				el('div', {}, [el('b', {}, f.title), ' ', el('span', { class: 'pill ' + (f.level === 'low' ? 'low' : 'review') }, f.level === 'low' ? 'low risk' : 'compare first'), el('div', { class: 'why' }, f.why)]),
+				el('div', {}, [el('b', {}, f.title), ' ', el('span', { class: 'pill ' + (f.level === 'low' ? 'low' : 'review') }, f.level === 'low' ? 'low risk' : 'compare first'), el('div', { class: 'why' }, f.why),
+					f.failed ? el('div', { class: 'why problem' }, 'Failed on this site on ' + new Date(f.failed.at * 1000).toLocaleDateString() + (f.failed.problem ? ': ' + f.failed.problem : '.') + ' See Test reports.') : null]),
 				el('button', { class: 'button', disabled: disabled, on: { click: function () { run([f], f.title, f.level === 'low'); } } }, f.level === 'low' ? 'Apply' : 'Test and compare')
 			]);
 		}), advice.length ? [el('h3', { style: 'margin-top:14px' }, 'Worth a look')].concat(advice.map(function (f) {

@@ -12,6 +12,7 @@ delete_option( 'ssc_speed_results' );
 delete_option( 'ssc_speed_psi_key' );
 delete_option( 'ssc_speed_trial' );
 delete_option( 'ssc_speed_history' );
+delete_option( 'ssc_speed_reports' );
 delete_option( 'ssc_security' );
 delete_option( 'ssc_security_log' );
 delete_metadata( 'user', 0, 'ssc_seen_version', '', true );

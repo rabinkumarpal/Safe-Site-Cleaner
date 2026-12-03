@@ -102,11 +102,53 @@
 		}, Promise.resolve());
 	}
 
+	/* Loads each page without and with the rules, chosen page last, so it is the one left on screen. */
+	function measureAll(opts, s, status, prefix) {
+		var results = [], pages = opts.pages, chain = Promise.resolve();
+		pages.forEach(function (url, i) {
+			chain = chain.then(function () {
+				var path = url.replace(location.origin, '');
+				return api('speed/preview', 'POST', { url: url, ids: opts.ids, device: opts.device }).then(function (links) {
+					status.textContent = (prefix ? prefix + '. ' : '') + 'Page ' + (i + 1) + ' of ' + pages.length + ', without the change: ' + path + '. Keep this tab in view.';
+					return measure(s.frames.before, links.before).then(function (before) {
+						status.textContent = (prefix ? prefix + '. ' : '') + 'Page ' + (i + 1) + ' of ' + pages.length + ', with the change: ' + path;
+						return measure(s.frames.after, links.after).then(function (after) {
+							results.push({ url: url, path: path, before: before, after: after, links: links, diff: before && after ? compare(before, after) : null });
+						});
+					});
+				});
+			});
+		});
+		return chain.then(function () { return results; });
+	}
+
+	function problemsOf(results) {
+		var problems = [];
+		results.filter(function (r) { return r.diff; }).forEach(function (r) { r.diff.problems.forEach(function (p) { problems.push(r.path + ': ' + p); }); });
+		return problems;
+	}
+
+	/* ---------- Reports: what went wrong is kept, so it isn't lost when this page closes ---------- */
+
+	function metricsOf(results) {
+		return results.map(function (r) { return { path: r.path, before: r.before || {}, after: r.after || {} }; });
+	}
+
+	/* Saves or updates a report. A report that can't be saved never stops the test itself. */
+	function report(opts, outcome, extra) {
+		var body = Object.assign({ outcome: outcome }, extra || {});
+		if (opts.reportId) { body.id = opts.reportId; } else { Object.assign(body, { ids: opts.ids, rules: opts.rules || [], label: opts.label, device: opts.device || '' }); }
+		return api('speed/report', 'POST', body).then(function (d) {
+			opts.reportId = d.id;
+			if (ui.onReport) { ui.onReport(d.count); }
+		}).catch(function () {});
+	}
+
 	/* Each test page, chosen one last, so it is the one left on screen for comparing. */
 	function test(opts) {
 		if (running) { return Promise.resolve(); }
 		running = true;
-		var s = stage(), status = el('p', {}, 'Starting…'), results = [];
+		var s = stage(), status = el('p', {}, 'Starting…');
 		host.textContent = '';
 		host.appendChild(el('div', { class: 'card' }, [
 			el('h2', {}, 'Testing: ' + opts.label),
@@ -115,33 +157,20 @@
 			s.node
 		]));
 		host.scrollIntoView({ block: 'start' });
-		var pages = opts.pages;
-		var chain = Promise.resolve();
-		pages.forEach(function (url, i) {
-			chain = chain.then(function () {
-				var path = url.replace(location.origin, '');
-				return api('speed/preview', 'POST', { url: url, ids: opts.ids, device: opts.device }).then(function (links) {
-					status.textContent = 'Page ' + (i + 1) + ' of ' + pages.length + ', without the change: ' + path + '. Keep this tab in view.';
-					return measure(s.frames.before, links.before).then(function (before) {
-						status.textContent = 'Page ' + (i + 1) + ' of ' + pages.length + ', with the change: ' + path;
-						return measure(s.frames.after, links.after).then(function (after) {
-							results.push({ url: url, path: path, before: before, after: after, links: links, diff: before && after ? compare(before, after) : null });
-						});
-					});
-				});
-			});
-		});
-		return chain.then(function () {
+		return measureAll(opts, s, status).then(function (results) {
 			var measured = results.filter(function (r) { return r.diff; });
-			var problems = [];
-			measured.forEach(function (r) { r.diff.problems.forEach(function (p) { problems.push(r.path + ': ' + p); }); });
+			var problems = problemsOf(results);
 			var unmeasured = results.length - measured.length;
 			if (opts.auto && !problems.length && !unmeasured) { return apply(opts, results, s, status); }
+			var notes = [];
+			measured.forEach(function (r) { r.diff.notes.forEach(function (n) { notes.push(r.path + ': ' + n); }); });
+			if (problems.length) { report(opts, 'problems_found', { problems: problems, notes: notes, pages: metricsOf(results) }); }
 			review(opts, results, s, problems, unmeasured);
 		}).catch(function (e) { fail(opts, e.message); });
 	}
 
 	function fail(opts, message) {
+		report(opts, 'stopped', { problems: ['The test stopped: ' + message] });
 		removeCreated(opts).catch(function () {}).then(function () {
 			finishUp(el('div', { class: 'card' }, [el('h2', {}, 'Test stopped'), box('bad', message), el('p', { class: 'muted' }, 'Nothing was changed for your visitors.')]));
 		});
@@ -165,11 +194,24 @@
 			])));
 			parts.push(el('p', { class: 'muted' }, 'One load on this computer, at phone width. Use these to compare the two versions, not as real-world speed.'));
 		}
+		var rule = (opts.rules || [])[0];
+		var parts_key = rule && (opts.rules || []).length === 1 ? splittable(rule) : null;
 		parts.push(el('div', { class: 'toolbar' }, [
-			el('button', { class: problems.length ? 'button' : 'button button-primary', on: { click: function () { apply(opts, results, s); } } }, problems.length ? 'Turn on anyway' : 'Turn on'),
+			el('button', { class: problems.length ? 'button' : 'button button-primary', on: { click: function () {
+				if (problems.length) { report(opts, 'turned_on_anyway'); }
+				apply(opts, results, s);
+			} } }, problems.length ? 'Turn on anyway' : 'Turn on'),
 			el('button', { class: problems.length ? 'button button-primary' : 'button', on: { click: function () {
+				if (problems.length) { report(opts, 'left_off'); }
 				removeCreated(opts).catch(function () {}).then(function () { finishUp(null); });
 			} } }, 'Leave it off'),
+			problems.length && parts_key ? el('button', { class: 'button', on: { click: function () {
+				report(opts, 'left_off');
+				removeCreated(opts).catch(function () {}).then(function () {
+					running = false;
+					findCulprit(rule, { pages: opts.pages, device: opts.device, reportId: opts.reportId });
+				});
+			} } }, 'Find which ' + PART_WORDS[parts_key][0] + ' causes it') : null,
 			el('a', { href: last.links.before, target: '_blank', rel: 'noopener' }, 'Open "without" in a new tab'),
 			el('a', { href: last.links.after, target: '_blank', rel: 'noopener' }, 'Open "with" in a new tab')
 		]));
@@ -211,6 +253,7 @@
 			});
 		}).catch(function (e) {
 			// Trial or not, a failure here must not leave an unchecked change live.
+			report(opts, 'stopped', opts.reportId ? {} : { problems: ['The test stopped: ' + e.message] });
 			api('speed/undo', 'POST').catch(function () {}).then(function () {
 				finishUp(el('div', { class: 'card' }, [el('h2', {}, 'Stopped'), box('bad', e.message), el('p', { class: 'muted' }, 'The change was undone.')]));
 			});
@@ -218,6 +261,7 @@
 	}
 
 	function undone(opts, problems) {
+		report(opts, 'undone_automatically', opts.reportId ? {} : { problems: problems });
 		finishUp(el('div', { class: 'card' }, [
 			el('h2', {}, 'Undone automatically'),
 			box('bad', [el('b', {}, 'Turned off again: ' + opts.label + '. Here is why:'), el('ul', { class: 'list' }, problems.slice(0, 15).map(function (p) { return el('li', {}, p); }))])
@@ -229,9 +273,89 @@
 		if (running) { return Promise.resolve(); }
 		return api('speed/import', 'POST', { rules: rules }).then(function (d) {
 			if (ui.onRulesAdded) { ui.onRulesAdded(d.ids); }
-			return test({ ids: d.ids, created: d.created, label: opts.label, auto: opts.auto, pages: opts.pages });
+			return test({ ids: d.ids, created: d.created, rules: rules, label: opts.label, auto: opts.auto, pages: opts.pages });
 		});
 	}
 
-	ui.speedTry = { compare: compare, host: host, test: test, tryRules: tryRules, isRunning: function () { return running; } };
+	/* ---------- Which part of a rule causes a problem: each part is tried alone ---------- */
+
+	var SPLIT = { defer_style: 'handles', delay_script: 'handles', defer_script: 'handles', unload_asset: 'handles', preload_font: 'files', preconnect: 'origins', delay_tracking: 'trackers', video_facade: 'providers' };
+	var PART_WORDS = { handles: ['file', 'files'], files: ['font', 'fonts'], origins: ['site', 'sites'], trackers: ['tracker', 'trackers'], providers: ['embed type', 'embed types'] };
+	var VIEW_ONLY = ['id', 'enabled', 'what', 'problem', 'where_text', 'where_note', 'failed'];
+
+	/* The field that holds a rule's parts, when it has more than one, or null. */
+	function splittable(rule) {
+		var key = SPLIT[rule.type];
+		return key && rule[key] && rule[key].length > 1 ? key : null;
+	}
+
+	function bare(rule) {
+		var out = {};
+		Object.keys(rule).forEach(function (k) { if (VIEW_ONLY.indexOf(k) < 0) { out[k] = rule[k]; } });
+		return out;
+	}
+
+	/*
+	 * Tries each part of a rule on its own, on the same pages, and keeps nothing. Then it says which parts
+	 * cause problems and offers a rule with only the parts that don't.
+	 */
+	function findCulprit(rule, opts) {
+		var key = splittable(rule);
+		if (running || !key) { return Promise.resolve(); }
+		running = true;
+		var words = PART_WORDS[key], parts = rule[key].slice(), found = [], s = stage(), status = el('p', {}, 'Starting…');
+		host.textContent = '';
+		host.appendChild(el('div', { class: 'card' }, [
+			el('h2', {}, 'Finding which ' + words[0] + ' causes it'),
+			el('p', { class: 'muted' }, 'Each of the ' + parts.length + ' ' + words[1] + ' in "' + rule.label + '" is tried on its own. Nothing changes for visitors, and nothing is kept.'),
+			status,
+			s.node
+		]));
+		host.scrollIntoView({ block: 'start' });
+		var chain = Promise.resolve();
+		parts.forEach(function (part, i) {
+			chain = chain.then(function () {
+				var one = bare(rule);
+				one[key] = [part];
+				one.enabled = false;
+				one.label = rule.label + ': only ' + part;
+				return api('speed/import', 'POST', { rules: [one] }).then(function (d) {
+					return measureAll({ ids: d.ids, pages: opts.pages, device: opts.device }, s, status, words[0].charAt(0).toUpperCase() + words[0].slice(1) + ' ' + (i + 1) + ' of ' + parts.length + ' (' + part + ')').then(function (results) {
+						found.push({ target: part, problems: problemsOf(results), unmeasured: results.some(function (r) { return !r.diff; }) });
+						return removeCreated({ created: d.created });
+					});
+				});
+			});
+		});
+		return chain.then(function () {
+			var bad = found.filter(function (f) { return f.problems.length; });
+			var safe = found.filter(function (f) { return !f.problems.length && !f.unmeasured; });
+			if (opts.reportId) { report({ reportId: opts.reportId }, null, { culprits: found }); }
+			var list = el('ul', { class: 'list' }, found.map(function (f) {
+				return el('li', {}, [el('b', {}, f.target + ': '), f.problems.length ? f.problems.slice(0, 2).join(' ') : f.unmeasured ? 'not measured; check it yourself.' : 'no problems on its own.']);
+			}));
+			var next;
+			if (bad.length && safe.length) {
+				var keep = bare(rule);
+				keep[key] = safe.map(function (f) { return f.target; });
+				keep.enabled = false;
+				keep.label = rule.label + ' (without ' + bad.map(function (f) { return f.target; }).join(', ') + ')';
+				next = [
+					box('good', [el('b', {}, 'Found it. '), bad.map(function (f) { return f.target; }).join(', ') + ' cause' + (bad.length === 1 ? 's' : '') + ' the problem. The other ' + safe.length + ' ' + (safe.length === 1 ? words[0] : words[1]) + ' passed on ' + (safe.length === 1 ? 'its' : 'their') + ' own.']),
+					el('div', { class: 'toolbar' }, el('button', { type: 'button', class: 'button button-primary', on: { click: function () {
+						tryRules([keep], { label: keep.label, auto: false, pages: opts.pages });
+					} } }, 'Test a rule with the ' + safe.length + ' safe ' + (safe.length === 1 ? words[0] : words[1])))
+				];
+			} else if (bad.length) {
+				next = [box('bad', [el('b', {}, 'Every ' + words[0] + ' causes a problem on its own. '), 'This rule is better left off on this site.'])];
+			} else {
+				next = [box('', [el('b', {}, 'Each ' + words[0] + ' is fine on its own. '), 'The problem only comes from them together, or the earlier test was unlucky. Try the rule again, or leave it off.'])];
+			}
+			finishUp(el('div', { class: 'card' }, [el('h2', {}, 'Which ' + words[0] + ' causes it'), list].concat(next)));
+		}).catch(function (e) {
+			finishUp(el('div', { class: 'card' }, [el('h2', {}, 'Stopped'), box('bad', e.message), el('p', { class: 'muted' }, 'Nothing was changed for your visitors.')]));
+		});
+	}
+
+	ui.speedTry = { compare: compare, host: host, test: test, tryRules: tryRules, findCulprit: findCulprit, splittable: splittable, isRunning: function () { return running; } };
 }());

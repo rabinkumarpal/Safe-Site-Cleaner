@@ -1,7 +1,7 @@
 === Safe Site Cleaner & Performance ===
 Requires at least: 5.9
 Requires PHP: 7.4
-Stable tag: 1.13.0
+Stable tag: 1.14.0
 License: GPL-2.0-or-later
 
 Finds unused plugins, media, leftovers and database bloat, then proves the site still works.
@@ -89,6 +89,13 @@ wp ssc restore <run> --yes
 wp ssc purge <run> --phrase="DELETE NOW"
 
 == Changelog ==
+
+= 1.14.0 =
+* New Test reports view in the Speed tab. When a test finds a problem, the rule, the pages, what went wrong, the numbers before and after, and the site's setup are kept, along with how the test ended.
+* Share a report with the plugin's author by copying or downloading it. The site's address, page addresses and your name are left out unless you choose to include the address. Nothing is sent anywhere by itself.
+* A rule or suggestion that failed on this site is marked "Failed here", links to its report, and is never treated as low risk again.
+* "Find which part causes it" tries each file, font, site or tracker of a rule on its own, then offers a rule with only the parts that passed.
+* A rule that exists but is off is no longer suggested a second time, and a test never overwrites a rule the site already has.
 
 = 1.13.0 =
 * New rule: load duplicate files only once. When a page asks for the same script or stylesheet address more than once, only the first copy loads. Page checks suggest it when they find a duplicate.
