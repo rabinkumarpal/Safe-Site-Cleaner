@@ -782,7 +782,7 @@
 			['What can go wrong', it.wrong],
 			['How to check it worked', it.check],
 			['Risk', it.risk === 'low' ? 'Low. One click tests it on real pages, and it stays on only if nothing got worse.' : 'Compare first. The test shows both versions, and you decide.']
-		];
+		].concat((it.known || []).map(function (k) { return ['Known from reports', [k.note, el('span', { class: 'muted', style: 'display:block;font-size:12px;margin-top:4px' }, k.from)]]; }));
 		return el('div', { class: 'ssc-facts' }, [].concat.apply([], rows.map(function (r) { return [el('div', {}, r[0]), el('div', {}, r[1])]; })));
 	}
 

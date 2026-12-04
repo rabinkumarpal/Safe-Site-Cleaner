@@ -17,6 +17,19 @@ final class SSC_Speed_Catalog {
 		'plugins'  => 'Clean-ups',
 	);
 
+	/**
+	 * What shared test reports have taught. Shipped with each release, never downloaded, so nothing outside
+	 * a release can change what the plugin says. "plugin" limits an entry to sites where that plugin is active.
+	 */
+	const KNOWN = array(
+		array(
+			'rule'   => 'delay_tracking',
+			'plugin' => '',
+			'note'   => 'In a test, a tracker\'s file such as Google\'s gtag.js can fail to load only because the tester\'s browser blocks trackers, for example with an ad blocker. That isn\'t a site problem, so the test now lists it as a note. Test in a private window with extensions off to be sure.',
+			'from'   => 'A shared test report, December 2026 (Bricks site on LiteSpeed)',
+		),
+	);
+
 	/** Popular tricks this plugin leaves out on purpose, and why. Knowing why is part of choosing well. */
 	const NOT_OFFERED = array(
 		array( 'name' => 'Combine files', 'why' => 'With HTTP/2 and HTTP/3, browsers download many small files at once, so combining saves little. A combined file changes whenever any part of it changes, so visitors download it again and again, and joining scripts often breaks the order they need.' ),
@@ -317,6 +330,21 @@ final class SSC_Speed_Catalog {
 		),
 	);
 
+	/** Known issues for a rule that apply to this site. */
+	public static function known( $key ) {
+		if ( ! function_exists( 'is_plugin_active' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		$out = array();
+		foreach ( self::KNOWN as $k ) {
+			$active = '' === $k['plugin'] || array_filter( (array) get_option( 'active_plugins', array() ), static function ( $f ) use ( $k ) { return 0 === strpos( $f, $k['plugin'] . '/' ); } );
+			if ( $key === $k['rule'] && $active ) {
+				$out[] = array( 'note' => $k['note'], 'from' => $k['from'] );
+			}
+		}
+		return $out;
+	}
+
 	/** The catalog key for a rule, such as "defer_style" or "recipe:wp_emoji". */
 	public static function key( array $rule ) {
 		return 'recipe' === ( $rule['type'] ?? '' ) ? 'recipe:' . ( $rule['recipe'] ?? '' ) : (string) ( $rule['type'] ?? '' );
@@ -394,6 +422,7 @@ final class SSC_Speed_Catalog {
 				'fix'      => $sugg[ $key ]['fix'] ?? null,
 				'found_on' => $sugg[ $key ]['pages'] ?? array(),
 				'picks'    => $item['needs'] ? $picks[ $item['needs'] ] : array(),
+				'known'    => self::known( $key ),
 				'note'     => '',
 			);
 			if ( $mine ) {

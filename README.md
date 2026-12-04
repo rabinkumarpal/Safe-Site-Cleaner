@@ -152,6 +152,10 @@ Nothing in the library turns on by itself. Several low-risk suggestions can be t
 | `dedupe_files` | Drops later copies of a script or stylesheet address the page already loaded. Scripts with their own code are never touched. |
 | `delay_tracking` | Holds back the chosen trackers (`google`, `meta`, `clarity`, `hotjar`, `tiktok`, `linkedin`, `rybbit`, `plausible`) until the first scroll, pointer, touch, key or focus. Configuration snippets that only queue data still run. |
 
+### Known from reports (1.15.0)
+
+Shared test reports become a list of known issues shipped with each release, shown on the rule's **Learn** pane. It is never downloaded, so nothing outside a release changes what the plugin says. The first entry: a tracker's file failing only in the "with" version of a test is usually an ad blocker in the tester's browser, so tests now list it as a note, not a problem.
+
 ### Test reports (1.14.0)
 
 When a test finds a problem, the **Test reports** view keeps what went wrong: the rule, the pages, the problems, the numbers before and after, how the test ended, and the site's setup (WordPress, PHP, theme and active plugin versions). A rule that failed is marked **Failed here** and is no longer treated as low risk on that site. **Find which part causes it** tries each part of a multi-part rule alone and offers a rule with only the parts that passed.

@@ -10,10 +10,17 @@
 	}
 
 	/* What got worse. Problems stop or undo a rule. Notes are only worth knowing, because one load is noisy. */
+	var TRACKER_HOSTS = /^https?:\/\/([^\/]+\.)?(googletagmanager\.com|google-analytics\.com|doubleclick\.net|connect\.facebook\.net|clarity\.ms|hotjar\.com|analytics\.tiktok\.com|snap\.licdn\.com|rybbit\.io|plausible\.io)\//i;
+
 	function compare(b, a) {
 		var problems = [], notes = [], seen = clean(b.errors), seenFiles = b.failed || [];
 		clean(a.errors).forEach(function (e) { if (seen.indexOf(e) < 0) { problems.push('New script error: ' + e); } });
-		(a.failed || []).forEach(function (f) { if (seenFiles.indexOf(f) < 0) { problems.push('A file failed to load: ' + f); } });
+		(a.failed || []).forEach(function (f) {
+			if (seenFiles.indexOf(f) >= 0) { return; }
+			// Ad and tracker blockers in the tester's own browser stop these. Visitors without one get them.
+			if (TRACKER_HOSTS.test(f)) { notes.push('A tracker\'s file did not load: ' + f + '. A browser extension that blocks trackers, such as an ad blocker, usually causes this. To be sure, test again in a private window with extensions off.'); return; }
+			problems.push('A file failed to load: ' + f);
+		});
 		if (a.forms < b.forms) { problems.push('A form disappeared (' + b.forms + ' before, ' + a.forms + ' after).'); }
 		if (a.broken > b.broken) { problems.push((a.broken - b.broken) + ' more broken image(s).'); }
 		if (a.stuck_css > 0) { problems.push(a.stuck_css + ' stylesheet(s) never finished loading.'); }

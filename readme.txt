@@ -1,7 +1,7 @@
 === Safe Site Cleaner & Performance ===
 Requires at least: 5.9
 Requires PHP: 7.4
-Stable tag: 1.14.0
+Stable tag: 1.15.0
 License: GPL-2.0-or-later
 
 Finds unused plugins, media, leftovers and database bloat, then proves the site still works.
@@ -89,6 +89,10 @@ wp ssc restore <run> --yes
 wp ssc purge <run> --phrase="DELETE NOW"
 
 == Changelog ==
+
+= 1.15.0 =
+* Tests no longer call a rule harmful when the only problem is that a tracker's file, such as Google's gtag.js, didn't load. Ad and tracker blockers in the tester's own browser cause this, so it is now a note that suggests testing in a private window with extensions off. A site file that fails to load is still a problem.
+* The library shows what shared test reports have taught, as "Known from reports" on the rule concerned. The list ships with each release and is never downloaded.
 
 = 1.14.0 =
 * New Test reports view in the Speed tab. When a test finds a problem, the rule, the pages, what went wrong, the numbers before and after, and the site's setup are kept, along with how the test ended.
